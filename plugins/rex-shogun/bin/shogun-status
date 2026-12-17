@@ -23,12 +23,16 @@ LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | grep -o '"label": "[^"]*
 agents=(shogun karo)
 for ((i = 1; i <= ASHIGARU; i++)); do agents+=("ashigaru$i"); done
 
-printf '%-10s %-6s %s\n' AGENT STATE UNREAD
+model_of() {
+  awk -F'\t' -v a="$1" -v f="$2" '$1 == a { print $f; found = 1 } END { if (!found) print "-" }' "$DIR/models" 2>/dev/null || echo "-"
+}
+
+printf '%-10s %-6s %-6s %-24s %s\n' AGENT STATE UNREAD MODEL MAX_BLOOM
 shopt -s nullglob
 for a in "${agents[@]}"; do
   unread=("$DIR/inbox/$a"/*.md)
   if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
-  printf '%-10s %-6s %d\n' "$a" "$state" "${#unread[@]}"
+  printf '%-10s %-6s %-6d %-24s %s\n' "$a" "$state" "${#unread[@]}" "$(model_of "$a" 2)" "$(model_of "$a" 3)"
 done
 echo
 echo "dashboard: $DIR/dashboard.md"

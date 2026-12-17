@@ -2,29 +2,89 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-- CLAUDE_ARGS...]" >&2
+  cat >&2 <<'USAGE'
+usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-m MODELS]
+                     [--shogun-model MODEL] [--karo-model MODEL] [-- CLAUDE_ARGS...]
+
+  -n ASHIGARU          number of ashigaru (1-8, default 3)
+  -s SESSION           Rex session label (default shogun)
+  -m MODELS            ashigaru models, comma separated: one for all, or one per ashigaru
+                       each entry is MODEL or MODEL:MAX_BLOOM (1-6)
+  --shogun-model MODEL model for shogun
+  --karo-model MODEL   model for karo
+
+MAX_BLOOM defaults: *haiku* = 3, *sonnet* = 5, *opus* = 6, others = 6
+USAGE
 }
 
 ASHIGARU=3
 SESSION=shogun
+ASHIGARU_MODELS=""
+SHOGUN_MODEL=""
+KARO_MODEL=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -n) ASHIGARU="$2"; shift 2 ;;
     -s) SESSION="$2"; shift 2 ;;
+    -m|--ashigaru-models) ASHIGARU_MODELS="$2"; shift 2 ;;
+    --shogun-model) SHOGUN_MODEL="$2"; shift 2 ;;
+    --karo-model) KARO_MODEL="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
     *) usage; exit 2 ;;
   esac
 done
 
-if ! [[ "$ASHIGARU" =~ ^[1-8]$ ]]; then
-  echo "shogun-deploy: ASHIGARU must be 1-8" >&2
+die() {
+  echo "shogun-deploy: $*" >&2
   exit 2
+}
+
+[[ "$ASHIGARU" =~ ^[1-8]$ ]] || die "ASHIGARU must be 1-8"
+[[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "SESSION must match [a-z0-9][a-z0-9-]*"
+
+default_bloom() {
+  case "$1" in
+    *haiku*) echo 3 ;;
+    *sonnet*) echo 5 ;;
+    *) echo 6 ;;
+  esac
+}
+
+parse_spec() {
+  local spec="$1"
+  P_MODEL="${spec%%:*}"
+  if [[ "$spec" == *:* ]]; then
+    P_BLOOM="${spec#*:}"
+    [[ "$P_BLOOM" =~ ^[1-6]$ ]] || die "MAX_BLOOM must be 1-6: $spec"
+  else
+    P_BLOOM="$(default_bloom "$P_MODEL")"
+  fi
+  [[ -n "$P_MODEL" ]] || die "empty model: '$spec'"
+  local re='^[][A-Za-z0-9._-]+$'
+  [[ "$P_MODEL" =~ $re ]] || die "invalid model: '$P_MODEL'"
+}
+
+declare -a A_MODEL A_BLOOM
+if [[ -n "$ASHIGARU_MODELS" ]]; then
+  IFS=',' read -r -a specs <<<"$ASHIGARU_MODELS"
+  if [[ ${#specs[@]} -eq 1 ]]; then
+    for ((i = 1; i < ASHIGARU; i++)); do specs+=("${specs[0]}"); done
+  fi
+  [[ ${#specs[@]} -eq "$ASHIGARU" ]] || die "-m needs 1 or $ASHIGARU entries, got ${#specs[@]}"
+  for ((i = 0; i < ASHIGARU; i++)); do
+    parse_spec "${specs[i]}"
+    A_MODEL[i]="$P_MODEL"
+    A_BLOOM[i]="$P_BLOOM"
+  done
+else
+  for ((i = 0; i < ASHIGARU; i++)); do A_MODEL[i]="-"; A_BLOOM[i]=6; done
 fi
-if ! [[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-  echo "shogun-deploy: SESSION must match [a-z0-9][a-z0-9-]*" >&2
-  exit 2
-fi
+[[ -z "$SHOGUN_MODEL" ]] || parse_spec "$SHOGUN_MODEL"
+[[ -z "$KARO_MODEL" ]] || parse_spec "$KARO_MODEL"
+SHOGUN_MODEL="${SHOGUN_MODEL%%:*}"
+KARO_MODEL="${KARO_MODEL%%:*}"
+
 command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
 CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
 
@@ -41,29 +101,36 @@ WORKDIR="$PWD"
 printf '%s\n' "$ASHIGARU" > "$DIR/ashigaru"
 printf '%s\n' "$WORKDIR" > "$DIR/workdir"
 printf '# 戦況\n\n家老が更新する。\n' > "$DIR/dashboard.md"
+{
+  printf 'shogun\t%s\t-\n' "${SHOGUN_MODEL:--}"
+  printf 'karo\t%s\t-\n' "${KARO_MODEL:--}"
+  for ((i = 0; i < ASHIGARU; i++)); do
+    printf 'ashigaru%d\t%s\t%s\n' "$((i + 1))" "${A_MODEL[i]}" "${A_BLOOM[i]}"
+  done
+} > "$DIR/models"
 
-agent_cmd=("$CLAUDE_BIN" "$@" "/rex-shogun:shogun")
+USER_ARGS=("$@")
 
-agent_env() {
-  printf -- '--env\nSHOGUN_AGENT=%s\n--env\nSHOGUN_SESSION=%s\n--env\nSHOGUN_DIR=%s\n' "$1" "$SESSION" "$DIR"
-}
-
-opts() {
-  local line
-  OPTS=()
-  while IFS= read -r line; do OPTS+=("$line"); done < <(agent_env "$1")
+set_opts() {
+  local agent="$1" model="$2"
+  OPTS=(--env "SHOGUN_AGENT=$agent" --env "SHOGUN_SESSION=$SESSION" --env "SHOGUN_DIR=$DIR")
+  CMD=("$CLAUDE_BIN" ${USER_ARGS[@]+"${USER_ARGS[@]}"})
+  if [[ -n "$model" && "$model" != "-" ]]; then
+    CMD+=(--model "$model")
+  fi
+  CMD+=("/rex-shogun:shogun")
 }
 
 first_block() {
   grep -o '"block:[^"]*"' | head -n1 | tr -d '"'
 }
 
-opts shogun
-SHOGUN_BLOCK="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${agent_cmd[@]}" | first_block)"
+set_opts shogun "$SHOGUN_MODEL"
+SHOGUN_BLOCK="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
 rex block rename -s "$SESSION" "$SHOGUN_BLOCK" shogun
 
-opts karo
-KARO_BLOCK="$(rex window new -s "$SESSION" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${agent_cmd[@]}" | first_block)"
+set_opts karo "$KARO_MODEL"
+KARO_BLOCK="$(rex window new -s "$SESSION" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
 rex block rename -s "$SESSION" "$KARO_BLOCK" karo
 
 anchor=karo
@@ -75,13 +142,14 @@ for ((i = 1; i <= ASHIGARU; i++)); do
   else
     ratio=$((100 * remaining / (remaining + 1)))
   fi
-  opts "ashigaru$i"
+  set_opts "ashigaru$i" "${A_MODEL[i - 1]}"
   rex split -s "$SESSION" -b "$anchor" --split "$direction" --ratio "$ratio" --focus=false \
-    --label "ashigaru$i" --cwd "$WORKDIR" "${OPTS[@]}" -- "${agent_cmd[@]}" >/dev/null
+    --label "ashigaru$i" --cwd "$WORKDIR" "${OPTS[@]}" -- "${CMD[@]}" >/dev/null
   anchor="ashigaru$i"
   direction=below
 done
 
 echo "session: $SESSION"
 echo "state:   $DIR"
-echo "agents:  shogun karo$(for ((i = 1; i <= ASHIGARU; i++)); do printf ' ashigaru%d' "$i"; done)"
+echo
+column -t -s $'\t' < <(printf 'AGENT\tMODEL\tMAX_BLOOM\n'; cat "$DIR/models")

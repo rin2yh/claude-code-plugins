@@ -34,7 +34,7 @@ printenv SHOGUN_AGENT SHOGUN_SESSION SHOGUN_DIR
 |---|---|
 | `shogun-inbox` | 自分宛ての未読書状を表示し、既読に移す |
 | `shogun-send <宛先> <本文>` | 書状を送り、宛先の入力欄を叩いて起こす。長文は標準入力で渡す |
-| `shogun-status` | 全員の生死と未読数を見る |
+| `shogun-status` | 全員の生死・未読数・モデル・任せてよい難易度の上限（`MAX_BLOOM`）を見る |
 
 送れる経路は `shogun ⇄ karo ⇄ ashigaruN` だけ。将軍と足軽は直接やり取りしない。スクリプトがそれ以外の経路を拒否する。
 

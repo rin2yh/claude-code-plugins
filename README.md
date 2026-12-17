@@ -44,12 +44,14 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 
 ```
 /rex-shogun:deploy -n 3                # カレントディレクトリで将軍・家老・足軽 3 人を起動
+/rex-shogun:deploy -n 3 -m opus,sonnet,haiku --karo-model sonnet   # 足軽ごとにモデルを固定
 /rex-shogun:status                     # 生死・未読数・戦況板を確認
 /rex-shogun:retreat --purge            # セッションを終了し、書状と戦況板も削除
 ```
 
 - Rex の `shogun` セッションに、`honjin` ウィンドウ（将軍）と `jinchi` ウィンドウ（家老と足軽）ができます。指示は将軍に出します
 - エージェント間の書状は `~/.local/state/rex-shogun/<session>/inbox/` に置かれ、`shogun-send` が宛先のブロックに `rex send` で通知します。見張り用の常駐プロセスはありません
+- 家老は任務に難易度（Bloom の分類 L1〜L6）を付け、そのレベルを扱える足軽のうち最も軽いモデルの空いている足軽に渡します。各モデルが扱える上限は haiku=3、sonnet=5、opus=6 が既定で、`-m sonnet:4` のように上書きできます
 - `shogun-deploy` の `--` 以降は各 `claude` にそのまま渡ります（例: `-- --permission-mode acceptEdits`）
 - 作業ディレクトリは事前に Claude Code で信頼済みにしておいてください。未信頼だと全エージェントで確認画面が出ます
 
