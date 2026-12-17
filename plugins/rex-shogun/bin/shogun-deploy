@@ -99,7 +99,10 @@ DIR="$STATE_ROOT/$SESSION"
 case "$DIR" in
   *'"'*|*\\*) echo "shogun-deploy: state path must not contain quotes or backslashes: $DIR" >&2; exit 1 ;;
 esac
-rm -rf "$STATE_ROOT/.trash"
+for t in "$STATE_ROOT/.trash"/*; do
+  [[ -e "$t" ]] || continue
+  kill -0 "${t##*-}" 2>/dev/null || rm -rf "$t"
+done
 ARCHIVE=""
 if [[ -e "$DIR" ]]; then
   ARCHIVE="$STATE_ROOT/.archive/$SESSION-$(date +%Y%m%dT%H%M%S)"
@@ -139,11 +142,12 @@ first_block() {
 
 set_opts shogun "$SHOGUN_MODEL"
 SESSION_ID=""
+CREATED=0
 DEPLOYED=0
 abort_deploy() {
   [[ "$DEPLOYED" -eq 1 ]] && return
   echo "shogun-deploy: deploy failed; cleaning up session '$SESSION'" >&2
-  if [[ -z "$SESSION_ID" ]]; then
+  if [[ -z "$SESSION_ID" && "$CREATED" -eq 1 ]]; then
     SESSION_ID="$(rex ls --json 2>/dev/null | jq -r --arg l "$SESSION" '[.sessions[] | select(.label == $l) | .session_id][0] // empty' 2>/dev/null || true)"
   fi
   [[ -z "$SESSION_ID" ]] || rex kill "$SESSION_ID" >/dev/null 2>&1 || true
@@ -155,6 +159,7 @@ abort_deploy() {
 trap abort_deploy EXIT
 
 NEW_JSON="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}")"
+CREATED=1
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$NEW_JSON")"
 SHOGUN_BLOCK="$(first_block <<<"$NEW_JSON")"
 [[ -n "$SESSION_ID" && -n "$SHOGUN_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex new" >&2; exit 1; }

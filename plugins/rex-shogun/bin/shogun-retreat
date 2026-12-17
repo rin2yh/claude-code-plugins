@@ -21,7 +21,10 @@ command -v jq >/dev/null || { echo "shogun-retreat: jq not found" >&2; exit 1; }
 
 STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
 DIR="$STATE_ROOT/$SESSION"
-rm -rf "$STATE_ROOT/.trash"
+for t in "$STATE_ROOT/.trash"/*; do
+  [[ -e "$t" ]] || continue
+  kill -0 "${t##*-}" 2>/dev/null || rm -rf "$t"
+done
 SESSION_ID="$(rex ls --json | jq -r --arg l "$SESSION" '[.sessions[] | select(.label == $l) | .session_id][0] // empty')"
 
 if [[ ! -d "$DIR" ]]; then

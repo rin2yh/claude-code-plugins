@@ -97,25 +97,27 @@ input_box_state() {
 }
 
 take_lock() {
-  local dir="$1" tries="$2" owner
-  mkdir -p "$(dirname "$dir")"
-  while ! mkdir "$dir" 2>/dev/null; do
-    owner="$(cat "$dir/pid" 2>/dev/null || true)"
+  local lock="$1" tries="$2" owner
+  mkdir -p "$(dirname "$lock")"
+  while ! ln -s "$$" "$lock" 2>/dev/null; do
+    owner="$(readlink "$lock" 2>/dev/null || true)"
     if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$dir"
+      if mv "$lock" "$lock.stale.$$" 2>/dev/null; then
+        [[ "$(readlink "$lock.stale.$$")" == "$owner" ]] || ln -s "$(readlink "$lock.stale.$$")" "$lock" 2>/dev/null || true
+        rm -f "$lock.stale.$$"
+      fi
       continue
     fi
     ((tries-- > 0)) || return 1
     sleep 0.1
   done
-  echo "$$" > "$dir/pid"
 }
 
 notify() {
   local rc
   take_lock "$SHOGUN_DIR/lock/$TO" 100 || { REASON="another sender is notifying $TO"; return 1; }
   try_notify && rc=0 || rc=$?
-  rm -rf "$SHOGUN_DIR/lock/$TO"
+  rm -f "$SHOGUN_DIR/lock/$TO"
   return "$rc"
 }
 
@@ -126,8 +128,9 @@ try_notify() {
     gone) REASON=gone; return 1 ;;
     dialog) REASON="a dialog is open"; return 1 ;;
     text) REASON="the input box has text in it"; return 1 ;;
+    unknown) REASON="the input box was not found"; return 1 ;;
   esac
-  if [[ "$state" != notice ]]; then
+  if [[ "$state" == empty ]]; then
     rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~' || { REASON="rex send failed"; return 1; }
     sleep 0.2
     after="$(input_box_state "$TO")"
@@ -144,7 +147,7 @@ unread() {
 
 if [[ "$NUDGE" -eq 1 ]]; then
   take_lock "$SHOGUN_DIR/nudge/$TO" 0 || exit 0
-  trap 'rm -rf "$SHOGUN_DIR/nudge/$TO"' EXIT
+  trap 'rm -f "$SHOGUN_DIR/nudge/$TO"' EXIT
   for ((n = 0; n < ${SHOGUN_NUDGE_TRIES:-10}; n++)); do
     sleep "${SHOGUN_NUDGE_INTERVAL:-30}"
     unread || exit 0
