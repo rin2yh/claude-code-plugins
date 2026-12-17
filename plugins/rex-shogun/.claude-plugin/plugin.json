@@ -1,6 +1,6 @@
 {
   "name": "rex-shogun",
-  "description": "Rex のセッション上で将軍・家老・足軽の Claude Code 隊列を動かすマルチエージェント構成",
+  "description": "Rex のセッション上で将軍・家老・軍師・足軽の Claude Code 隊列を動かすマルチエージェント構成",
   "version": "0.1.0",
   "author": {
     "name": "rin2yh"

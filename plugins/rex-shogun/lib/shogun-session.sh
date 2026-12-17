@@ -1,5 +1,9 @@
 # shellcheck shell=bash disable=SC2034
-STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
+if [[ -n "${SHOGUN_DIR:-}" ]]; then
+  STATE_ROOT="${SHOGUN_DIR%/*}"
+else
+  STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
+fi
 
 check_session_label() {
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "${0##*/}: SESSION must match [a-z0-9][a-z0-9-]*" >&2; exit 2; }

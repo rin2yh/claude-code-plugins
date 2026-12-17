@@ -21,11 +21,10 @@ DIR="$STATE_ROOT/$SESSION"
 [[ -d "$DIR" ]] || { echo "shogun-status: no state for session '$SESSION'" >&2; exit 1; }
 require_jq
 
-ASHIGARU="$(cat "$DIR/ashigaru")"
 LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
 
-agents=(shogun karo)
-for ((i = 1; i <= ASHIGARU; i++)); do agents+=("ashigaru$i"); done
+agents=()
+while IFS=$'\t' read -r a _; do agents+=("$a"); done < "$DIR/models"
 
 model_of() {
   awk -F'\t' -v a="$1" -v f="$2" '$1 == a { print $f; found = 1 } END { if (!found) print "-" }' "$DIR/models" 2>/dev/null || echo "-"

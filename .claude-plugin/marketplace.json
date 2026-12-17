@@ -29,7 +29,7 @@
     {
       "name": "rex-shogun",
       "source": "./plugins/rex-shogun",
-      "description": "Rex のセッション上で将軍・家老・足軽の Claude Code 隊列を動かすマルチエージェント構成 (multi-agent-shogun の Rex 版最小構成)"
+      "description": "Rex のセッション上で将軍・家老・軍師・足軽の Claude Code 隊列を動かすマルチエージェント構成 (multi-agent-shogun の Rex 版最小構成)"
     }
   ]
 }
