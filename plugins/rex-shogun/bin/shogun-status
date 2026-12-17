@@ -17,9 +17,10 @@ done
 [[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "shogun-status: SESSION must match [a-z0-9][a-z0-9-]*" >&2; exit 2; }
 DIR="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun/$SESSION"
 [[ -d "$DIR" ]] || { echo "shogun-status: no state for session '$SESSION'" >&2; exit 1; }
+command -v jq >/dev/null || { echo "shogun-status: jq not found" >&2; exit 1; }
 
 ASHIGARU="$(cat "$DIR/ashigaru")"
-LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | grep -o '"label": "[^"]*"' | cut -d'"' -f4 || true)"
+LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
 
 agents=(shogun karo)
 for ((i = 1; i <= ASHIGARU; i++)); do agents+=("ashigaru$i"); done

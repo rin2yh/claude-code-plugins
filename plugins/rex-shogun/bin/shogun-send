@@ -3,8 +3,14 @@ set -euo pipefail
 
 usage() {
   echo "usage: shogun-send <to> [message...]   (message is read from stdin when omitted)" >&2
+  echo "       shogun-send --nudge <to>        (retry the notice for unread letters)" >&2
 }
 
+NUDGE=0
+if [[ "${1:-}" == --nudge ]]; then
+  NUDGE=1
+  shift
+fi
 [[ $# -ge 1 ]] || { usage; exit 2; }
 : "${SHOGUN_AGENT:?shogun-send: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
 : "${SHOGUN_SESSION:?shogun-send: SHOGUN_SESSION is not set}"
@@ -36,23 +42,25 @@ allowed_route "$FROM" "$TO" || {
   exit 2
 }
 
-if [[ $# -gt 0 ]]; then
-  BODY="$*"
-else
-  BODY="$(cat)"
-fi
-[[ -n "$BODY" ]] || { echo "shogun-send: empty message" >&2; exit 2; }
-
 BOX="$SHOGUN_DIR/inbox/$TO"
-mkdir -p "$BOX"
-NAME="$(date +%Y%m%dT%H%M%S)-$$-$RANDOM.md"
-TMP="$BOX/.$NAME"
-{
-  printf 'from: %s\n' "$FROM"
-  printf 'at: %s\n\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
-  printf '%s\n' "$BODY"
-} > "$TMP"
-mv "$TMP" "$BOX/$NAME"
+if [[ "$NUDGE" -eq 0 ]]; then
+  if [[ $# -gt 0 ]]; then
+    BODY="$*"
+  else
+    BODY="$(cat)"
+  fi
+  [[ -n "$BODY" ]] || { echo "shogun-send: empty message" >&2; exit 2; }
+
+  mkdir -p "$BOX"
+  NAME="$(date +%Y%m%dT%H%M%S)-$$-$RANDOM.md"
+  TMP="$BOX/.$NAME"
+  {
+    printf 'from: %s\n' "$FROM"
+    printf 'at: %s\n\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
+    printf '%s\n' "$BODY"
+  } > "$TMP"
+  mv "$TMP" "$BOX/$NAME"
+fi
 
 NOTICE="[rex-shogun] 書状が届いた。shogun-inbox を実行して読め。"
 
@@ -88,26 +96,72 @@ input_box_state() {
     }' <<<"$screen"
 }
 
-queued() {
-  echo "queued: $FROM -> $TO ($1; delivered when its turn ends or its next prompt arrives)"
-  exit 0
+take_lock() {
+  local dir="$1" tries="$2" owner
+  mkdir -p "$(dirname "$dir")"
+  while ! mkdir "$dir" 2>/dev/null; do
+    owner="$(cat "$dir/pid" 2>/dev/null || true)"
+    if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
+      rm -rf "$dir"
+      continue
+    fi
+    ((tries-- > 0)) || return 1
+    sleep 0.1
+  done
+  echo "$$" > "$dir/pid"
 }
 
-state="$(input_box_state "$TO")"
-case "$state" in
-  gone)
-    echo "shogun-send: cannot read $TO's screen; the letter is saved but $TO may be down (see shogun-status)" >&2
-    exit 1
-    ;;
-  dialog) queued "a dialog is open" ;;
-  text) queued "the input box has text in it" ;;
-esac
+notify() {
+  local rc
+  take_lock "$SHOGUN_DIR/lock/$TO" 100 || { REASON="another sender is notifying $TO"; return 1; }
+  try_notify && rc=0 || rc=$?
+  rm -rf "$SHOGUN_DIR/lock/$TO"
+  return "$rc"
+}
 
-if [[ "$state" != notice ]]; then
-  rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~'
-  sleep 0.2
-  after="$(input_box_state "$TO")"
-  [[ "$after" == notice ]] || queued "the notice did not land in the input box ($state -> $after)"
+try_notify() {
+  local state after
+  state="$(input_box_state "$TO")"
+  case "$state" in
+    gone) REASON=gone; return 1 ;;
+    dialog) REASON="a dialog is open"; return 1 ;;
+    text) REASON="the input box has text in it"; return 1 ;;
+  esac
+  if [[ "$state" != notice ]]; then
+    rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~' || { REASON="rex send failed"; return 1; }
+    sleep 0.2
+    after="$(input_box_state "$TO")"
+    [[ "$after" == notice ]] || { REASON="the notice did not land in the input box ($state -> $after)"; return 1; }
+  fi
+  rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter || { REASON="rex send-key failed"; return 1; }
+}
+
+unread() {
+  local f
+  for f in "$BOX"/*.md; do [[ -e "$f" ]] && return 0; done
+  return 1
+}
+
+if [[ "$NUDGE" -eq 1 ]]; then
+  take_lock "$SHOGUN_DIR/nudge/$TO" 0 || exit 0
+  trap 'rm -rf "$SHOGUN_DIR/nudge/$TO"' EXIT
+  for ((n = 0; n < ${SHOGUN_NUDGE_TRIES:-10}; n++)); do
+    sleep "${SHOGUN_NUDGE_INTERVAL:-30}"
+    unread || exit 0
+    REASON=""
+    if notify; then exit 0; fi
+  done
+  exit 0
 fi
-rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter
-echo "sent: $FROM -> $TO"
+
+REASON=""
+if notify; then
+  echo "sent: $FROM -> $TO"
+  exit 0
+fi
+if [[ "$REASON" == gone ]]; then
+  echo "shogun-send: cannot read $TO's screen; the letter is saved but $TO may be down (see shogun-status)" >&2
+  exit 1
+fi
+nohup "$0" --nudge "$TO" </dev/null >/dev/null 2>&1 &
+echo "queued: $FROM -> $TO ($REASON; the notice will be retried, and hooks deliver it when $TO's turn ends)"
