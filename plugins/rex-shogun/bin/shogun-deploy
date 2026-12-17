@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -41,7 +43,7 @@ die() {
 }
 
 [[ "$ASHIGARU" =~ ^[1-8]$ ]] || die "ASHIGARU must be 1-8"
-[[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "SESSION must match [a-z0-9][a-z0-9-]*"
+check_session_label "$SESSION"
 
 default_bloom() {
   case "$1" in
@@ -86,15 +88,14 @@ SHOGUN_MODEL="${SHOGUN_MODEL%%:*}"
 KARO_MODEL="${KARO_MODEL%%:*}"
 
 command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
-command -v jq >/dev/null || { echo "shogun-deploy: jq not found" >&2; exit 1; }
+require_jq
 CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
 
-if [[ -n "$(rex ls --json | jq -r --arg l "$SESSION" '.sessions[]? | select(.label == $l) | .session_id')" ]]; then
+if [[ -n "$(session_id_of "$SESSION")" ]]; then
   echo "shogun-deploy: session '$SESSION' already exists" >&2
   exit 1
 fi
 
-STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
 DIR="$STATE_ROOT/$SESSION"
 case "$DIR" in
   *'"'*|*\\*) echo "shogun-deploy: state path must not contain quotes or backslashes: $DIR" >&2; exit 1 ;;
@@ -148,7 +149,7 @@ abort_deploy() {
   [[ "$DEPLOYED" -eq 1 ]] && return
   echo "shogun-deploy: deploy failed; cleaning up session '$SESSION'" >&2
   if [[ -z "$SESSION_ID" && "$CREATED" -eq 1 ]]; then
-    SESSION_ID="$(rex ls --json 2>/dev/null | jq -r --arg l "$SESSION" '[.sessions[]? | select(.label == $l) | .session_id][0] // empty' 2>/dev/null || true)"
+    SESSION_ID="$(session_id_of "$SESSION" 2>/dev/null || true)"
   fi
   [[ -z "$SESSION_ID" ]] || rex kill "$SESSION_ID" >/dev/null 2>&1 || true
   rm -rf "$DIR"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
 
 usage() {
   echo "usage: shogun-retreat [-s SESSION] [--purge]" >&2
@@ -16,16 +18,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "shogun-retreat: SESSION must match [a-z0-9][a-z0-9-]*" >&2; exit 2; }
-command -v jq >/dev/null || { echo "shogun-retreat: jq not found" >&2; exit 1; }
+check_session_label "$SESSION"
+require_jq
 
-STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
 DIR="$STATE_ROOT/$SESSION"
-for t in "$STATE_ROOT/.trash"/*; do
-  [[ -e "$t" ]] || continue
-  kill -0 "${t##*-}" 2>/dev/null || rm -rf "$t"
-done
-SESSION_ID="$(rex ls --json | jq -r --arg l "$SESSION" '[.sessions[]? | select(.label == $l) | .session_id][0] // empty')"
+SESSION_ID="$(session_id_of "$SESSION")"
 
 if [[ ! -d "$DIR" ]]; then
   echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2
@@ -34,7 +31,12 @@ fi
 
 purge() {
   if [[ "$PURGE" -eq 1 ]]; then
-    rm -rf "$DIR"
+    if [[ -n "${TRASH:-}" ]]; then
+      mkdir -p "$STATE_ROOT/.trash"
+      mv "$DIR" "$TRASH"
+    else
+      rm -rf "$DIR"
+    fi
     STATE_MSG="state purged"
   else
     STATE_MSG="state kept at $DIR"
@@ -48,17 +50,11 @@ if [[ -z "$SESSION_ID" ]]; then
 fi
 
 if [[ "${SHOGUN_SESSION:-}" == "$SESSION" ]]; then
-  TRASH=""
-  STATE_MSG="state kept at $DIR"
-  if [[ "$PURGE" -eq 1 ]]; then
-    TRASH="$STATE_ROOT/.trash/$SESSION-$$"
-    mkdir -p "$STATE_ROOT/.trash"
-    mv "$DIR" "$TRASH"
-    STATE_MSG="state purged"
-  fi
+  TRASH="$STATE_ROOT/.trash/$SESSION-$$"
+  purge
   echo "retreating: $SESSION ($STATE_MSG)"
   if ! rex kill "$SESSION_ID"; then
-    [[ -z "$TRASH" ]] || mv "$TRASH" "$DIR"
+    [[ ! -d "$TRASH" ]] || mv "$TRASH" "$DIR"
     echo "shogun-retreat: failed to end session '$SESSION'; state restored to $DIR" >&2
     exit 1
   fi

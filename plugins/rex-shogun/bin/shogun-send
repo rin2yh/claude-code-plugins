@@ -115,7 +115,7 @@ take_lock() {
 
 notify() {
   local rc
-  take_lock "$SHOGUN_DIR/lock/$TO" 100 || { REASON="another sender is notifying $TO"; return 1; }
+  take_lock "$SHOGUN_DIR/lock/$TO" 30 || { REASON=busy; return 1; }
   try_notify && rc=0 || rc=$?
   rm -f "$SHOGUN_DIR/lock/$TO"
   return "$rc"
@@ -140,9 +140,10 @@ try_notify() {
 }
 
 unread() {
-  local f
-  for f in "$BOX"/*.md; do [[ -e "$f" ]] && return 0; done
-  return 1
+  local files
+  shopt -s nullglob
+  files=("$BOX"/*.md)
+  [[ ${#files[@]} -gt 0 ]]
 }
 
 if [[ "$NUDGE" -eq 1 ]]; then
@@ -151,13 +152,12 @@ if [[ "$NUDGE" -eq 1 ]]; then
   for ((n = 0; n < ${SHOGUN_NUDGE_TRIES:-10}; n++)); do
     sleep "${SHOGUN_NUDGE_INTERVAL:-30}"
     unread || exit 0
-    REASON=""
-    if notify; then exit 0; fi
+    notify && exit 0
+    [[ "$REASON" != gone ]] || exit 0
   done
   exit 0
 fi
 
-REASON=""
 if notify; then
   echo "sent: $FROM -> $TO"
   exit 0
@@ -165,6 +165,10 @@ fi
 if [[ "$REASON" == gone ]]; then
   echo "shogun-send: cannot read $TO's screen; the letter is saved but $TO may be down (see shogun-status)" >&2
   exit 1
+fi
+if [[ "$REASON" == busy ]]; then
+  echo "queued: $FROM -> $TO (another sender is notifying $TO)"
+  exit 0
 fi
 nohup "$0" --nudge "$TO" </dev/null >/dev/null 2>&1 &
 echo "queued: $FROM -> $TO ($REASON; the notice will be retried, and hooks deliver it when $TO's turn ends)"
