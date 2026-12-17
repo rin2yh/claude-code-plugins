@@ -25,6 +25,11 @@
       "name": "general-skills",
       "source": "./plugins/general-skills",
       "description": "領域を問わず使える汎用スキル集"
+    },
+    {
+      "name": "rex-shogun",
+      "source": "./plugins/rex-shogun",
+      "description": "Rex のセッション上で将軍・家老・足軽の Claude Code 隊列を動かすマルチエージェント構成 (multi-agent-shogun の Rex 版最小構成)"
     }
   ]
 }

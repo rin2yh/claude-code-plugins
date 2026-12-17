@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${SHOGUN_AGENT:?shogun-inbox: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
+: "${SHOGUN_DIR:?shogun-inbox: SHOGUN_DIR is not set}"
+
+BOX="$SHOGUN_DIR/inbox/$SHOGUN_AGENT"
+READ="$BOX/read"
+mkdir -p "$READ"
+
+shopt -s nullglob
+files=("$BOX"/*.md)
+if [[ ${#files[@]} -eq 0 ]]; then
+  echo "(no new messages)"
+  exit 0
+fi
+
+for f in "${files[@]}"; do
+  echo "=== $(basename "$f") ==="
+  cat "$f"
+  echo
+  mv "$f" "$READ/"
+done

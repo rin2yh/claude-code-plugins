@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: shogun-send <to> [message...]   (message is read from stdin when omitted)" >&2
+}
+
+[[ $# -ge 1 ]] || { usage; exit 2; }
+: "${SHOGUN_AGENT:?shogun-send: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
+: "${SHOGUN_SESSION:?shogun-send: SHOGUN_SESSION is not set}"
+: "${SHOGUN_DIR:?shogun-send: SHOGUN_DIR is not set}"
+
+TO="$1"
+shift
+FROM="$SHOGUN_AGENT"
+ASHIGARU="$(cat "$SHOGUN_DIR/ashigaru")"
+
+valid_agent() {
+  case "$1" in
+    shogun|karo) return 0 ;;
+    ashigaru[1-8]) [[ "${1#ashigaru}" -le "$ASHIGARU" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+allowed_route() {
+  case "$1:$2" in
+    shogun:karo|karo:shogun|karo:ashigaru*|ashigaru*:karo) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+valid_agent "$TO" || { echo "shogun-send: unknown agent '$TO'" >&2; exit 2; }
+allowed_route "$FROM" "$TO" || {
+  echo "shogun-send: route $FROM -> $TO is not allowed (shogun<->karo<->ashigaru only)" >&2
+  exit 2
+}
+
+if [[ $# -gt 0 ]]; then
+  BODY="$*"
+else
+  BODY="$(cat)"
+fi
+[[ -n "$BODY" ]] || { echo "shogun-send: empty message" >&2; exit 2; }
+
+BOX="$SHOGUN_DIR/inbox/$TO"
+mkdir -p "$BOX"
+NAME="$(date +%Y%m%dT%H%M%S)-$$-$RANDOM.md"
+TMP="$BOX/.$NAME"
+{
+  printf 'from: %s\n' "$FROM"
+  printf 'at: %s\n\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
+  printf '%s\n' "$BODY"
+} > "$TMP"
+mv "$TMP" "$BOX/$NAME"
+
+rex send -s "$SHOGUN_SESSION" -b "$TO" "[rex-shogun] ${FROM} から書状が届いた。shogun-inbox を実行して読め。"
+sleep 0.2
+rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter
+echo "sent: $FROM -> $TO"

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: shogun-retreat [-s SESSION] [--purge]" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+PURGE=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    --purge) PURGE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+DIR="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun/$SESSION"
+[[ -d "$DIR" ]] || { echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2; exit 1; }
+
+rex kill "$SESSION"
+if [[ "$PURGE" -eq 1 ]]; then
+  rm -rf "$DIR"
+  echo "retreated: $SESSION (state purged)"
+else
+  echo "retreated: $SESSION (state kept at $DIR)"
+fi

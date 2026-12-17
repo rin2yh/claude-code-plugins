@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: shogun-status [-s SESSION]" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+DIR="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun/$SESSION"
+[[ -d "$DIR" ]] || { echo "shogun-status: no state for session '$SESSION'" >&2; exit 1; }
+
+ASHIGARU="$(cat "$DIR/ashigaru")"
+LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | grep -o '"label": "[^"]*"' | cut -d'"' -f4 || true)"
+
+agents=(shogun karo)
+for ((i = 1; i <= ASHIGARU; i++)); do agents+=("ashigaru$i"); done
+
+printf '%-10s %-6s %s\n' AGENT STATE UNREAD
+shopt -s nullglob
+for a in "${agents[@]}"; do
+  unread=("$DIR/inbox/$a"/*.md)
+  if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
+  printf '%-10s %-6s %d\n' "$a" "$state" "${#unread[@]}"
+done
+echo
+echo "dashboard: $DIR/dashboard.md"

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-- CLAUDE_ARGS...]" >&2
+}
+
+ASHIGARU=3
+SESSION=shogun
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n) ASHIGARU="$2"; shift 2 ;;
+    -s) SESSION="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+if ! [[ "$ASHIGARU" =~ ^[1-8]$ ]]; then
+  echo "shogun-deploy: ASHIGARU must be 1-8" >&2
+  exit 2
+fi
+if ! [[ "$SESSION" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "shogun-deploy: SESSION must match [a-z0-9][a-z0-9-]*" >&2
+  exit 2
+fi
+command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
+CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
+
+if rex block ls -s "$SESSION" >/dev/null 2>&1; then
+  echo "shogun-deploy: session '$SESSION' already exists" >&2
+  exit 1
+fi
+
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
+DIR="$STATE_ROOT/$SESSION"
+rm -rf "$DIR"
+mkdir -p "$DIR/inbox"
+WORKDIR="$PWD"
+printf '%s\n' "$ASHIGARU" > "$DIR/ashigaru"
+printf '%s\n' "$WORKDIR" > "$DIR/workdir"
+printf '# 戦況\n\n家老が更新する。\n' > "$DIR/dashboard.md"
+
+agent_cmd=("$CLAUDE_BIN" "$@" "/rex-shogun:shogun")
+
+agent_env() {
+  printf -- '--env\nSHOGUN_AGENT=%s\n--env\nSHOGUN_SESSION=%s\n--env\nSHOGUN_DIR=%s\n' "$1" "$SESSION" "$DIR"
+}
+
+opts() {
+  local line
+  OPTS=()
+  while IFS= read -r line; do OPTS+=("$line"); done < <(agent_env "$1")
+}
+
+first_block() {
+  grep -o '"block:[^"]*"' | head -n1 | tr -d '"'
+}
+
+opts shogun
+SHOGUN_BLOCK="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${agent_cmd[@]}" | first_block)"
+rex block rename -s "$SESSION" "$SHOGUN_BLOCK" shogun
+
+opts karo
+KARO_BLOCK="$(rex window new -s "$SESSION" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${agent_cmd[@]}" | first_block)"
+rex block rename -s "$SESSION" "$KARO_BLOCK" karo
+
+anchor=karo
+direction=right
+for ((i = 1; i <= ASHIGARU; i++)); do
+  remaining=$((ASHIGARU - i + 1))
+  if [[ "$direction" == right ]]; then
+    ratio=50
+  else
+    ratio=$((100 * remaining / (remaining + 1)))
+  fi
+  opts "ashigaru$i"
+  rex split -s "$SESSION" -b "$anchor" --split "$direction" --ratio "$ratio" --focus=false \
+    --label "ashigaru$i" --cwd "$WORKDIR" "${OPTS[@]}" -- "${agent_cmd[@]}" >/dev/null
+  anchor="ashigaru$i"
+  direction=below
+done
+
+echo "session: $SESSION"
+echo "state:   $DIR"
+echo "agents:  shogun karo$(for ((i = 1; i <= ASHIGARU; i++)); do printf ' ashigaru%d' "$i"; done)"
