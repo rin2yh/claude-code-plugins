@@ -86,9 +86,10 @@ SHOGUN_MODEL="${SHOGUN_MODEL%%:*}"
 KARO_MODEL="${KARO_MODEL%%:*}"
 
 command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
+command -v jq >/dev/null || { echo "shogun-deploy: jq not found" >&2; exit 1; }
 CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
 
-if grep -Fq "\"label\": \"$SESSION\"" <<<"$(rex ls --json)"; then
+if [[ -n "$(rex ls --json | jq -r --arg l "$SESSION" '.sessions[] | select(.label == $l) | .session_id')" ]]; then
   echo "shogun-deploy: session '$SESSION' already exists" >&2
   exit 1
 fi

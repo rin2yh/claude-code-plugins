@@ -54,21 +54,29 @@ TMP="$BOX/.$NAME"
 } > "$TMP"
 mv "$TMP" "$BOX/$NAME"
 
+NOTICE="[rex-shogun] 書状が届いた。shogun-inbox を実行して読め。"
+
 input_box_state() {
   local esc=$'\e' screen
-  screen="$(rex capture -s "$SHOGUN_SESSION" -b "$1" --format vt --trim 2>/dev/null)" || { echo none; return; }
+  if ! screen="$(rex capture -s "$SHOGUN_SESSION" -b "$1" --format vt --trim 2>/dev/null)"; then
+    echo gone
+    return
+  fi
   screen="$(LC_ALL=C sed -E "s/${esc}\[2m[^${esc}]*(${esc}\[0m)?//g; s/${esc}\[[0-9;?]*[A-Za-z]//g; s/$(printf '\r')//g" <<<"$screen" | tail -n 12)"
-  LC_ALL=C awk -v nbsp=$'\xc2\xa0' -v prompt=$'\xe2\x9d\xaf' -v rule=$'\xe2\x94\x80' '
-    function is_rule(s) { gsub(rule, "", s); return s == "" && length(s) == 0 }
+  LC_ALL=C awk -v nbsp=$'\xc2\xa0' -v prompt=$'\xe2\x9d\xaf' -v rule=$'\xe2\x94\x80' -v notice="$NOTICE" '
+    function is_rule(s) { gsub(rule, "", s); return s == "" }
+    function squash(s) { gsub(nbsp, "", s); gsub(/[ \t]/, "", s); return s }
     { line[NR] = $0 }
+    /Send or clear your message to answer/ { answering = 1 }
     END {
+      if (answering) { print "none"; exit }
       for (i = NR; i >= 2; i--) {
         if (index(line[i], prompt) == 1 && line[i - 1] != "" && is_rule(line[i - 1])) {
           if (!(line[i + 1] != "" && is_rule(line[i + 1]))) { print "text"; exit }
-          rest = substr(line[i], length(prompt) + 1)
-          gsub(nbsp, "", rest)
-          gsub(/[ \t]/, "", rest)
-          print (rest == "" ? "empty" : "text")
+          rest = squash(substr(line[i], length(prompt) + 1))
+          if (rest == "") print "empty"
+          else if (rest == squash(notice)) print "notice"
+          else print "text"
           exit
         }
       }
@@ -76,17 +84,27 @@ input_box_state() {
     }' <<<"$screen"
 }
 
-state="$(input_box_state "$TO")"
-if [[ "$state" == none ]] || [[ "$state" == text && "$TO" == shogun ]]; then
-  echo "queued: $FROM -> $TO (input box busy: $state; delivered when its turn ends)"
+queued() {
+  echo "queued: $FROM -> $TO ($1; delivered when its turn ends or its next prompt arrives)"
   exit 0
-fi
+}
 
-rex send -s "$SHOGUN_SESSION" -b "$TO" "[rex-shogun] ${FROM} から書状が届いた。shogun-inbox を実行して読め。"
-sleep 0.2
-if [[ "$(input_box_state "$TO")" == none ]]; then
-  echo "queued: $FROM -> $TO (a dialog opened while typing; delivered when its turn ends)"
-  exit 0
+state="$(input_box_state "$TO")"
+case "$state" in
+  gone)
+    echo "shogun-send: cannot read $TO's screen; the letter is saved but $TO may be down (see shogun-status)" >&2
+    exit 1
+    ;;
+  none) queued "a dialog is open" ;;
+  text) [[ "$TO" != shogun ]] || queued "someone is typing" ;;
+esac
+
+if [[ "$state" != notice ]]; then
+  rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~'
+  sleep 0.2
+  case "$(input_box_state "$TO")" in
+    none|gone) queued "a dialog opened while typing" ;;
+  esac
 fi
 rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter
 echo "sent: $FROM -> $TO"

@@ -40,7 +40,7 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 
 ## rex-shogun の使い方
 
-[multi-agent-shogun](https://github.com/yohey-w/multi-agent-shogun) の階層構成を、tmux の代わりに Rex で動かす最小構成です。将軍（人間と話す）→ 家老（分解と割り振り）→ 足軽（実行）の順に指示が流れます。
+[multi-agent-shogun](https://github.com/yohey-w/multi-agent-shogun) の階層構成を、tmux の代わりに Rex で動かす最小構成です。`rex` と `jq` が必要です。将軍（人間と話す）→ 家老（分解と割り振り）→ 足軽（実行）の順に指示が流れます。
 
 ```
 /rex-shogun:deploy -n 3                # カレントディレクトリで将軍・家老・足軽 3 人を起動
