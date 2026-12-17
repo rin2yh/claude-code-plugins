@@ -136,12 +136,26 @@ first_block() {
 }
 
 set_opts shogun "$SHOGUN_MODEL"
-SHOGUN_BLOCK="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
-rex block rename -s "$SESSION" "$SHOGUN_BLOCK" shogun
+SESSION_ID=""
+DEPLOYED=0
+abort_deploy() {
+  [[ "$DEPLOYED" -eq 1 ]] && return
+  echo "shogun-deploy: deploy failed; cleaning up session '$SESSION'" >&2
+  [[ -z "$SESSION_ID" ]] || rex kill "$SESSION_ID" >/dev/null 2>&1 || true
+  rm -rf "$DIR"
+}
+trap abort_deploy EXIT
+
+NEW_JSON="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}")"
+SESSION_ID="$(jq -r '.session_id // empty' <<<"$NEW_JSON")"
+SHOGUN_BLOCK="$(first_block <<<"$NEW_JSON")"
+[[ -n "$SESSION_ID" && -n "$SHOGUN_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex new" >&2; exit 1; }
+rex block rename -s "$SESSION_ID" "$SHOGUN_BLOCK" shogun
 
 set_opts karo "$KARO_MODEL"
-KARO_BLOCK="$(rex window new -s "$SESSION" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
-rex block rename -s "$SESSION" "$KARO_BLOCK" karo
+KARO_BLOCK="$(rex window new -s "$SESSION_ID" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
+[[ -n "$KARO_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex window new" >&2; exit 1; }
+rex block rename -s "$SESSION_ID" "$KARO_BLOCK" karo
 
 anchor=karo
 direction=right
@@ -153,12 +167,13 @@ for ((i = 1; i <= ASHIGARU; i++)); do
     ratio=$((100 * remaining / (remaining + 1)))
   fi
   set_opts "ashigaru$i" "${A_MODEL[i - 1]}"
-  rex split -s "$SESSION" -b "$anchor" --split "$direction" --ratio "$ratio" --focus=false \
+  rex split -s "$SESSION_ID" -b "$anchor" --split "$direction" --ratio "$ratio" --focus=false \
     --label "ashigaru$i" --cwd "$WORKDIR" "${OPTS[@]}" -- "${CMD[@]}" >/dev/null
   anchor="ashigaru$i"
   direction=below
 done
 
+DEPLOYED=1
 echo "session: $SESSION"
 echo "state:   $DIR"
 echo

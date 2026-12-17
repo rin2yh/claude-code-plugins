@@ -62,25 +62,29 @@ input_box_state() {
     echo gone
     return
   fi
-  screen="$(LC_ALL=C sed -E "s/${esc}\[2m[^${esc}]*(${esc}\[0m)?//g; s/${esc}\[[0-9;?]*[A-Za-z]//g; s/$(printf '\r')//g" <<<"$screen" | tail -n 12)"
+  screen="$(LC_ALL=C sed -E "s/${esc}\[2m[^${esc}]*(${esc}\[0m)?//g; s/${esc}\[[0-9;?]*[A-Za-z]//g; s/$(printf '\r')//g" <<<"$screen" | tail -n 40)"
   LC_ALL=C awk -v nbsp=$'\xc2\xa0' -v prompt=$'\xe2\x9d\xaf' -v rule=$'\xe2\x94\x80' -v notice="$NOTICE" '
-    function is_rule(s) { gsub(rule, "", s); return s == "" }
+    function is_rule(s) { if (s == "") return 0; gsub(rule, "", s); return s == "" }
     function squash(s) { gsub(nbsp, "", s); gsub(/[ \t]/, "", s); return s }
     { line[NR] = $0 }
-    /Send or clear your message to answer/ { answering = 1 }
     END {
-      if (answering) { print "none"; exit }
       for (i = NR; i >= 2; i--) {
-        if (index(line[i], prompt) == 1 && line[i - 1] != "" && is_rule(line[i - 1])) {
-          if (!(line[i + 1] != "" && is_rule(line[i + 1]))) { print "text"; exit }
-          rest = squash(substr(line[i], length(prompt) + 1))
-          if (rest == "") print "empty"
-          else if (rest == squash(notice)) print "notice"
-          else print "text"
-          exit
-        }
+        if (index(line[i], prompt) != 1 || !is_rule(line[i - 1])) continue
+        for (j = i + 1; j <= NR && !is_rule(line[j]); j++) ;
+        if (j > NR) break
+        for (k = j + 1; k <= NR; k++) if (line[k] ~ /Send or clear your message to answer/) { print "dialog"; exit }
+        body = substr(line[i], length(prompt) + 1)
+        for (k = i + 1; k < j; k++) body = body line[k]
+        body = squash(body)
+        if (body == "") print "empty"
+        else if (body == squash(notice)) print "notice"
+        else print "text"
+        exit
       }
-      print "none"
+      for (k = 1; k <= NR; k++) {
+        if (line[k] ~ /Do you want to |Send or clear your message to answer|enter to confirm|esc to cancel/) { print "dialog"; exit }
+      }
+      print "unknown"
     }' <<<"$screen"
 }
 
@@ -95,16 +99,15 @@ case "$state" in
     echo "shogun-send: cannot read $TO's screen; the letter is saved but $TO may be down (see shogun-status)" >&2
     exit 1
     ;;
-  none) queued "a dialog is open" ;;
-  text) [[ "$TO" != shogun ]] || queued "someone is typing" ;;
+  dialog) queued "a dialog is open" ;;
+  text) queued "the input box has text in it" ;;
 esac
 
 if [[ "$state" != notice ]]; then
   rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~'
   sleep 0.2
-  case "$(input_box_state "$TO")" in
-    none|gone) queued "a dialog opened while typing" ;;
-  esac
+  after="$(input_box_state "$TO")"
+  [[ "$after" == notice ]] || queued "the notice did not land in the input box ($state -> $after)"
 fi
 rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter
 echo "sent: $FROM -> $TO"

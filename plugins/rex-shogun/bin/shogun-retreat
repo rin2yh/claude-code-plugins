@@ -27,17 +27,31 @@ if [[ ! -d "$DIR" ]]; then
   exit 1
 fi
 
-if [[ "$PURGE" -eq 1 ]]; then
-  rm -rf "$DIR"
-  STATE_MSG="state purged"
-else
-  STATE_MSG="state kept at $DIR"
-fi
+purge() {
+  if [[ "$PURGE" -eq 1 ]]; then
+    rm -rf "$DIR"
+    STATE_MSG="state purged"
+  else
+    STATE_MSG="state kept at $DIR"
+  fi
+}
 
 if [[ -z "$SESSION_ID" ]]; then
+  purge
   echo "retreated: $SESSION (session already gone, $STATE_MSG)"
   exit 0
 fi
 
+if [[ "${SHOGUN_SESSION:-}" == "$SESSION" ]]; then
+  purge
+  echo "retreated: $SESSION ($STATE_MSG)"
+  rex kill "$SESSION_ID"
+  exit 0
+fi
+
+if ! rex kill "$SESSION_ID"; then
+  echo "shogun-retreat: failed to end session '$SESSION'; state left untouched" >&2
+  exit 1
+fi
+purge
 echo "retreated: $SESSION ($STATE_MSG)"
-rex kill "$SESSION_ID"
