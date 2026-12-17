@@ -10,6 +10,7 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 /plugin install meta-skills@rin2yh-plugins
 /plugin install fav-rules@rin2yh-plugins
 /plugin install general-skills@rin2yh-plugins
+/plugin install rex-shogun@rin2yh-plugins
 ```
 
 ## 収録プラグイン
@@ -20,6 +21,7 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 | `meta-skills` | Claude Code のスキルやルールを作成・保守するメタスキル集 |
 | `fav-rules` | 言語・領域別 `.claude/rules/` パック。`/fav-rules:install <category>` で配置 |
 | `general-skills` | 領域を問わず使える汎用スキル集 |
+| `rex-shogun` | Rex 上で将軍・家老・軍師・足軽の Claude Code 隊列を動かすマルチエージェント構成 |
 
 ## スキル呼び出し
 
@@ -36,6 +38,18 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 
 カテゴリ一覧は `install-fav-rules --list` で確認できます。
 
+## rex-shogun の使い方
+
+[multi-agent-shogun](https://github.com/yohey-w/multi-agent-shogun) の階層構成を Rex で動かします。`rex` と `jq` が必要です。
+
+```
+/rex-shogun:deploy -n 3                # 将軍・家老・軍師・足軽 3 人で出陣
+/rex-shogun:status                     # 生死・未読数・戦況板を確認
+/rex-shogun:retreat --purge            # セッションを終了し、書状と戦況板も削除
+```
+
+役割、オプション、書状の届け方は [plugins/rex-shogun/README.md](plugins/rex-shogun/README.md) を参照してください。
+
 ## ディレクトリ構成
 
 プラグインの詳細は各ディレクトリを参照してください。
@@ -48,7 +62,8 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
     ├── development-skills/
     ├── fav-rules/
     ├── general-skills/
-    └── meta-skills/
+    ├── meta-skills/
+    └── rex-shogun/
 ```
 
 ## ローカルでの動作確認

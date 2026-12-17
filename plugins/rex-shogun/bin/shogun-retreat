@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
+
+usage() {
+  echo "usage: shogun-retreat [-s SESSION] [--purge]" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+PURGE=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    --purge) PURGE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+check_session_label "$SESSION"
+require_jq
+
+DIR="$STATE_ROOT/$SESSION"
+SESSION_ID="$(session_id_of "$SESSION")"
+
+if [[ ! -d "$DIR" ]]; then
+  echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2
+  exit 1
+fi
+
+purge() {
+  if [[ "$PURGE" -eq 1 ]]; then
+    if [[ -n "${TRASH:-}" ]]; then
+      mkdir -p "$STATE_ROOT/.trash"
+      mv "$DIR" "$TRASH"
+    else
+      rm -rf "$DIR"
+    fi
+    STATE_MSG="state purged"
+  else
+    STATE_MSG="state kept at $DIR"
+  fi
+}
+
+if [[ -z "$SESSION_ID" ]]; then
+  purge
+  echo "retreated: $SESSION (session already gone, $STATE_MSG)"
+  exit 0
+fi
+
+if [[ "${SHOGUN_SESSION:-}" == "$SESSION" ]]; then
+  TRASH="$STATE_ROOT/.trash/$SESSION-$$"
+  purge
+  echo "retreating: $SESSION ($STATE_MSG)"
+  if ! rex kill "$SESSION_ID"; then
+    [[ ! -d "$TRASH" ]] || mv "$TRASH" "$DIR"
+    echo "shogun-retreat: failed to end session '$SESSION'; state restored to $DIR" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+if ! rex kill "$SESSION_ID"; then
+  echo "shogun-retreat: failed to end session '$SESSION'; state left untouched" >&2
+  exit 1
+fi
+purge
+echo "retreated: $SESSION ($STATE_MSG)"

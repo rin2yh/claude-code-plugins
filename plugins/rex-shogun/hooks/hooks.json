@@ -1,0 +1,27 @@
+{
+  "description": "rex-shogun: remind an agent of unread messages when its turn ends or a prompt arrives",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-inbox.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-inbox.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

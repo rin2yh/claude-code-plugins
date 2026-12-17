@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-m MODELS]
+                     [--shogun-model MODEL] [--karo-model MODEL]
+                     [--gunshi-model MODEL | --no-gunshi] [-- CLAUDE_ARGS...]
+
+  -n ASHIGARU          number of ashigaru (1-8, default 3)
+  -s SESSION           Rex session label (default shogun)
+  -m MODELS            ashigaru models, comma separated: one for all, or one per ashigaru
+                       each entry is MODEL or MODEL:MAX_BLOOM (1-6)
+  --shogun-model MODEL model for shogun
+  --karo-model MODEL   model for karo
+  --gunshi-model MODEL model for gunshi
+  --no-gunshi          deploy without gunshi (karo analyzes and reviews by itself)
+
+MAX_BLOOM defaults: *haiku* = 3, *sonnet* = 5, *opus* = 6, others = 6
+USAGE
+}
+
+ASHIGARU=3
+SESSION=shogun
+ASHIGARU_MODELS=""
+SHOGUN_MODEL=""
+KARO_MODEL=""
+GUNSHI_MODEL=""
+GUNSHI=1
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n) ASHIGARU="$2"; shift 2 ;;
+    -s) SESSION="$2"; shift 2 ;;
+    -m|--ashigaru-models) ASHIGARU_MODELS="$2"; shift 2 ;;
+    --shogun-model) SHOGUN_MODEL="$2"; shift 2 ;;
+    --karo-model) KARO_MODEL="$2"; shift 2 ;;
+    --gunshi-model) GUNSHI_MODEL="$2"; shift 2 ;;
+    --no-gunshi) GUNSHI=0; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    *) usage; exit 2 ;;
+  esac
+done
+
+die() {
+  echo "shogun-deploy: $*" >&2
+  exit 2
+}
+
+[[ "$ASHIGARU" =~ ^[1-8]$ ]] || die "ASHIGARU must be 1-8"
+check_session_label "$SESSION"
+
+default_bloom() {
+  case "$1" in
+    *haiku*) echo 3 ;;
+    *sonnet*) echo 5 ;;
+    *) echo 6 ;;
+  esac
+}
+
+parse_spec() {
+  local spec="$1"
+  P_MODEL="${spec%%:*}"
+  if [[ "$spec" == *:* ]]; then
+    P_BLOOM="${spec#*:}"
+    [[ "$P_BLOOM" =~ ^[1-6]$ ]] || die "MAX_BLOOM must be 1-6: $spec"
+  else
+    P_BLOOM="$(default_bloom "$P_MODEL")"
+  fi
+  [[ -n "$P_MODEL" ]] || die "empty model: '$spec'"
+  local re='^[][A-Za-z0-9._-]+$'
+  [[ "$P_MODEL" =~ $re ]] || die "invalid model: '$P_MODEL'"
+}
+
+declare -a A_MODEL A_BLOOM
+if [[ -n "$ASHIGARU_MODELS" ]]; then
+  IFS=',' read -r -a specs <<<"$ASHIGARU_MODELS"
+  if [[ ${#specs[@]} -eq 1 ]]; then
+    for ((i = 1; i < ASHIGARU; i++)); do specs+=("${specs[0]}"); done
+  fi
+  [[ ${#specs[@]} -eq "$ASHIGARU" ]] || die "-m needs 1 or $ASHIGARU entries, got ${#specs[@]}"
+  for ((i = 0; i < ASHIGARU; i++)); do
+    parse_spec "${specs[i]}"
+    A_MODEL[i]="$P_MODEL"
+    A_BLOOM[i]="$P_BLOOM"
+  done
+else
+  for ((i = 0; i < ASHIGARU; i++)); do A_MODEL[i]="-"; A_BLOOM[i]=6; done
+fi
+[[ -z "$SHOGUN_MODEL" ]] || parse_spec "$SHOGUN_MODEL"
+[[ -z "$KARO_MODEL" ]] || parse_spec "$KARO_MODEL"
+[[ -z "$GUNSHI_MODEL" ]] || parse_spec "$GUNSHI_MODEL"
+[[ "$GUNSHI" -eq 1 || -z "$GUNSHI_MODEL" ]] || die "--gunshi-model and --no-gunshi cannot be combined"
+SHOGUN_MODEL="${SHOGUN_MODEL%%:*}"
+KARO_MODEL="${KARO_MODEL%%:*}"
+GUNSHI_MODEL="${GUNSHI_MODEL%%:*}"
+
+command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
+require_jq
+CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
+
+if [[ -n "$(session_id_of "$SESSION")" ]]; then
+  echo "shogun-deploy: session '$SESSION' already exists" >&2
+  exit 1
+fi
+
+DIR="$STATE_ROOT/$SESSION"
+case "$DIR" in
+  *'"'*|*\\*) echo "shogun-deploy: state path must not contain quotes or backslashes: $DIR" >&2; exit 1 ;;
+esac
+for t in "$STATE_ROOT/.trash"/*; do
+  [[ -e "$t" ]] || continue
+  kill -0 "${t##*-}" 2>/dev/null || rm -rf "$t"
+done
+ARCHIVE=""
+if [[ -e "$DIR" ]]; then
+  ARCHIVE="$STATE_ROOT/.archive/$SESSION-$(date +%Y%m%dT%H%M%S)"
+  mkdir -p "$STATE_ROOT/.archive"
+  mv "$DIR" "$ARCHIVE"
+  echo "previous state moved to $ARCHIVE"
+fi
+mkdir -p "$DIR/inbox"
+WORKDIR="$PWD"
+printf '%s\n' "$WORKDIR" > "$DIR/workdir"
+printf '# 戦況\n\n家老が更新する。\n' > "$DIR/dashboard.md"
+{
+  printf 'shogun\t%s\t-\n' "${SHOGUN_MODEL:--}"
+  printf 'karo\t%s\t-\n' "${KARO_MODEL:--}"
+  [[ "$GUNSHI" -eq 0 ]] || printf 'gunshi\t%s\t-\n' "${GUNSHI_MODEL:--}"
+  for ((i = 0; i < ASHIGARU; i++)); do
+    printf 'ashigaru%d\t%s\t%s\n' "$((i + 1))" "${A_MODEL[i]}" "${A_BLOOM[i]}"
+  done
+} > "$DIR/models"
+
+USER_ARGS=("$@")
+SETTINGS="$(printf '{"permissions":{"allow":["Read(/%s/**)","Edit(/%s/**)","Write(/%s/**)","Bash(shogun-send:*)","Bash(shogun-inbox:*)","Bash(shogun-status:*)","Bash(printenv:*)"]}}' "$DIR" "$DIR" "$DIR")"
+
+set_opts() {
+  local agent="$1" model="$2"
+  OPTS=(--env "SHOGUN_AGENT=$agent" --env "SHOGUN_SESSION=$SESSION" --env "SHOGUN_DIR=$DIR")
+  CMD=("$CLAUDE_BIN" ${USER_ARGS[@]+"${USER_ARGS[@]}"} --settings "$SETTINGS")
+  if [[ -n "$model" && "$model" != "-" ]]; then
+    CMD+=(--model "$model")
+  fi
+  CMD+=(-- "/rex-shogun:shogun")
+}
+
+first_block() {
+  grep -o '"block:[^"]*"' | head -n1 | tr -d '"'
+}
+
+set_opts shogun "$SHOGUN_MODEL"
+SESSION_ID=""
+CREATED=0
+DEPLOYED=0
+abort_deploy() {
+  [[ "$DEPLOYED" -eq 1 ]] && return
+  echo "shogun-deploy: deploy failed; cleaning up session '$SESSION'" >&2
+  if [[ -z "$SESSION_ID" && "$CREATED" -eq 1 ]]; then
+    SESSION_ID="$(session_id_of "$SESSION" 2>/dev/null || true)"
+  fi
+  [[ -z "$SESSION_ID" ]] || rex kill "$SESSION_ID" >/dev/null 2>&1 || true
+  rm -rf "$DIR"
+  if [[ -n "$ARCHIVE" ]] && mv "$ARCHIVE" "$DIR"; then
+    echo "previous state restored to $DIR" >&2
+  fi
+}
+trap abort_deploy EXIT
+
+NEW_JSON="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}")"
+CREATED=1
+SESSION_ID="$(jq -r '.session_id // empty' <<<"$NEW_JSON")"
+SHOGUN_BLOCK="$(first_block <<<"$NEW_JSON")"
+[[ -n "$SESSION_ID" && -n "$SHOGUN_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex new" >&2; exit 1; }
+rex block rename -s "$SESSION_ID" "$SHOGUN_BLOCK" shogun
+
+set_opts karo "$KARO_MODEL"
+KARO_BLOCK="$(rex window new -s "$SESSION_ID" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
+[[ -n "$KARO_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex window new" >&2; exit 1; }
+rex block rename -s "$SESSION_ID" "$KARO_BLOCK" karo
+
+anchor=karo
+direction=right
+for ((i = 1; i <= ASHIGARU; i++)); do
+  remaining=$((ASHIGARU - i + 1))
+  if [[ "$direction" == right ]]; then
+    ratio=50
+  else
+    ratio=$((100 * remaining / (remaining + 1)))
+  fi
+  set_opts "ashigaru$i" "${A_MODEL[i - 1]}"
+  rex split -s "$SESSION_ID" -b "$anchor" --split "$direction" --ratio "$ratio" --focus=false \
+    --label "ashigaru$i" --cwd "$WORKDIR" "${OPTS[@]}" -- "${CMD[@]}" >/dev/null
+  anchor="ashigaru$i"
+  direction=below
+done
+
+if [[ "$GUNSHI" -eq 1 ]]; then
+  set_opts gunshi "$GUNSHI_MODEL"
+  rex split -s "$SESSION_ID" -b karo --split below --ratio 50 --focus=false \
+    --label gunshi --cwd "$WORKDIR" "${OPTS[@]}" -- "${CMD[@]}" >/dev/null
+fi
+
+DEPLOYED=1
+echo "session: $SESSION"
+echo "state:   $DIR"
+echo
+column -t -s $'\t' < <(printf 'AGENT\tMODEL\tMAX_BLOOM\n'; cat "$DIR/models")
