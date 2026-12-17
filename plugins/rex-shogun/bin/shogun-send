@@ -54,7 +54,39 @@ TMP="$BOX/.$NAME"
 } > "$TMP"
 mv "$TMP" "$BOX/$NAME"
 
+input_box_state() {
+  local esc=$'\e' screen
+  screen="$(rex capture -s "$SHOGUN_SESSION" -b "$1" --format vt --trim 2>/dev/null)" || { echo none; return; }
+  screen="$(LC_ALL=C sed -E "s/${esc}\[2m[^${esc}]*(${esc}\[0m)?//g; s/${esc}\[[0-9;?]*[A-Za-z]//g; s/$(printf '\r')//g" <<<"$screen" | tail -n 12)"
+  LC_ALL=C awk -v nbsp=$'\xc2\xa0' -v prompt=$'\xe2\x9d\xaf' -v rule=$'\xe2\x94\x80' '
+    function is_rule(s) { gsub(rule, "", s); return s == "" && length(s) == 0 }
+    { line[NR] = $0 }
+    END {
+      for (i = NR; i >= 2; i--) {
+        if (index(line[i], prompt) == 1 && line[i - 1] != "" && is_rule(line[i - 1])) {
+          if (!(line[i + 1] != "" && is_rule(line[i + 1]))) { print "text"; exit }
+          rest = substr(line[i], length(prompt) + 1)
+          gsub(nbsp, "", rest)
+          gsub(/[ \t]/, "", rest)
+          print (rest == "" ? "empty" : "text")
+          exit
+        }
+      }
+      print "none"
+    }' <<<"$screen"
+}
+
+state="$(input_box_state "$TO")"
+if [[ "$state" == none ]] || [[ "$state" == text && "$TO" == shogun ]]; then
+  echo "queued: $FROM -> $TO (input box busy: $state; delivered when its turn ends)"
+  exit 0
+fi
+
 rex send -s "$SHOGUN_SESSION" -b "$TO" "[rex-shogun] ${FROM} から書状が届いた。shogun-inbox を実行して読め。"
 sleep 0.2
+if [[ "$(input_box_state "$TO")" == none ]]; then
+  echo "queued: $FROM -> $TO (a dialog opened while typing; delivered when its turn ends)"
+  exit 0
+fi
 rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter
 echo "sent: $FROM -> $TO"

@@ -17,12 +17,24 @@ while [[ $# -gt 0 ]]; do
 done
 
 DIR="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun/$SESSION"
-[[ -d "$DIR" ]] || { echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2; exit 1; }
+SESSION_ID="$(rex ls --json | grep -F -B1 "\"label\": \"$SESSION\"" | grep -o '"session:[^"]*"' | tr -d '"' | head -n1 || true)"
 
-rex kill "$SESSION"
+if [[ ! -d "$DIR" ]]; then
+  echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2
+  exit 1
+fi
+
 if [[ "$PURGE" -eq 1 ]]; then
   rm -rf "$DIR"
-  echo "retreated: $SESSION (state purged)"
+  STATE_MSG="state purged"
 else
-  echo "retreated: $SESSION (state kept at $DIR)"
+  STATE_MSG="state kept at $DIR"
 fi
+
+if [[ -z "$SESSION_ID" ]]; then
+  echo "retreated: $SESSION (session already gone, $STATE_MSG)"
+  exit 0
+fi
+
+echo "retreated: $SESSION ($STATE_MSG)"
+rex kill "$SESSION_ID"

@@ -88,14 +88,22 @@ KARO_MODEL="${KARO_MODEL%%:*}"
 command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; }
 CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
 
-if rex block ls -s "$SESSION" >/dev/null 2>&1; then
+if grep -Fq "\"label\": \"$SESSION\"" <<<"$(rex ls --json)"; then
   echo "shogun-deploy: session '$SESSION' already exists" >&2
   exit 1
 fi
 
 STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-shogun"
 DIR="$STATE_ROOT/$SESSION"
-rm -rf "$DIR"
+case "$DIR" in
+  *'"'*|*\\*) echo "shogun-deploy: state path must not contain quotes or backslashes: $DIR" >&2; exit 1 ;;
+esac
+if [[ -e "$DIR" ]]; then
+  ARCHIVE="$STATE_ROOT/.archive/$SESSION-$(date +%Y%m%dT%H%M%S)"
+  mkdir -p "$STATE_ROOT/.archive"
+  mv "$DIR" "$ARCHIVE"
+  echo "previous state moved to $ARCHIVE"
+fi
 mkdir -p "$DIR/inbox"
 WORKDIR="$PWD"
 printf '%s\n' "$ASHIGARU" > "$DIR/ashigaru"
@@ -110,15 +118,16 @@ printf '# 戦況\n\n家老が更新する。\n' > "$DIR/dashboard.md"
 } > "$DIR/models"
 
 USER_ARGS=("$@")
+SETTINGS="$(printf '{"permissions":{"allow":["Read(/%s/**)","Edit(/%s/**)","Write(/%s/**)","Bash(shogun-send:*)","Bash(shogun-inbox:*)","Bash(shogun-status:*)"]}}' "$DIR" "$DIR" "$DIR")"
 
 set_opts() {
   local agent="$1" model="$2"
   OPTS=(--env "SHOGUN_AGENT=$agent" --env "SHOGUN_SESSION=$SESSION" --env "SHOGUN_DIR=$DIR")
-  CMD=("$CLAUDE_BIN" ${USER_ARGS[@]+"${USER_ARGS[@]}"})
+  CMD=("$CLAUDE_BIN" ${USER_ARGS[@]+"${USER_ARGS[@]}"} --settings "$SETTINGS")
   if [[ -n "$model" && "$model" != "-" ]]; then
     CMD+=(--model "$model")
   fi
-  CMD+=("/rex-shogun:shogun")
+  CMD+=(-- "/rex-shogun:shogun")
 }
 
 first_block() {
