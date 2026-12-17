@@ -25,7 +25,7 @@ for t in "$STATE_ROOT/.trash"/*; do
   [[ -e "$t" ]] || continue
   kill -0 "${t##*-}" 2>/dev/null || rm -rf "$t"
 done
-SESSION_ID="$(rex ls --json | jq -r --arg l "$SESSION" '[.sessions[] | select(.label == $l) | .session_id][0] // empty')"
+SESSION_ID="$(rex ls --json | jq -r --arg l "$SESSION" '[.sessions[]? | select(.label == $l) | .session_id][0] // empty')"
 
 if [[ ! -d "$DIR" ]]; then
   echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2

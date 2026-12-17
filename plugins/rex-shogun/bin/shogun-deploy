@@ -89,7 +89,7 @@ command -v rex >/dev/null || { echo "shogun-deploy: rex not found" >&2; exit 1; 
 command -v jq >/dev/null || { echo "shogun-deploy: jq not found" >&2; exit 1; }
 CLAUDE_BIN="$(command -v claude)" || { echo "shogun-deploy: claude not found" >&2; exit 1; }
 
-if [[ -n "$(rex ls --json | jq -r --arg l "$SESSION" '.sessions[] | select(.label == $l) | .session_id')" ]]; then
+if [[ -n "$(rex ls --json | jq -r --arg l "$SESSION" '.sessions[]? | select(.label == $l) | .session_id')" ]]; then
   echo "shogun-deploy: session '$SESSION' already exists" >&2
   exit 1
 fi
@@ -148,7 +148,7 @@ abort_deploy() {
   [[ "$DEPLOYED" -eq 1 ]] && return
   echo "shogun-deploy: deploy failed; cleaning up session '$SESSION'" >&2
   if [[ -z "$SESSION_ID" && "$CREATED" -eq 1 ]]; then
-    SESSION_ID="$(rex ls --json 2>/dev/null | jq -r --arg l "$SESSION" '[.sessions[] | select(.label == $l) | .session_id][0] // empty' 2>/dev/null || true)"
+    SESSION_ID="$(rex ls --json 2>/dev/null | jq -r --arg l "$SESSION" '[.sessions[]? | select(.label == $l) | .session_id][0] // empty' 2>/dev/null || true)"
   fi
   [[ -z "$SESSION_ID" ]] || rex kill "$SESSION_ID" >/dev/null 2>&1 || true
   rm -rf "$DIR"
