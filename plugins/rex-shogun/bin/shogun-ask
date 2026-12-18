@@ -3,8 +3,17 @@ set -euo pipefail
 
 usage() {
   echo "usage: shogun-ask <question> <option> <option> [option...]   (2-9 options)" >&2
+  echo "       shogun-ask --request <request>   (asks the lord to do something; answered 済んだ / できない)" >&2
 }
 
+# 判断（選択肢から選ぶ）と依頼（殿にやってもらう）。依頼の選択肢は「済んだ」「できない」に決まっている
+KIND=decision
+if [[ "${1:-}" == --request ]]; then
+  KIND=request
+  shift
+  [[ $# -eq 1 && -n "$1" ]] || { usage; exit 2; }
+  set -- "$1" 済んだ できない
+fi
 [[ $# -ge 3 && $# -le 10 ]] || { usage; exit 2; }
 : "${SHOGUN_AGENT:?shogun-ask: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
 : "${SHOGUN_DIR:?shogun-ask: SHOGUN_DIR is not set}"
@@ -17,7 +26,8 @@ mkdir -p "$SHOGUN_DIR/decisions"
 ID="$(date +%Y%m%dT%H%M%S)-$$"
 TMP="$SHOGUN_DIR/decisions/.$ID.json"
 jq -n --arg id "$ID" --arg from "$SHOGUN_AGENT" --arg at "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
-  --arg question "$QUESTION" '{id: $id, from: $from, at: $at, question: $question, options: $ARGS.positional, answer: null}' \
+  --arg question "$QUESTION" --arg kind "$KIND" \
+  '{id: $id, kind: $kind, from: $from, at: $at, question: $question, options: $ARGS.positional, answer: null}' \
   --args "$@" > "$TMP"
 mv "$TMP" "$SHOGUN_DIR/decisions/$ID.json"
 echo "asked: $ID (the lord answers from the shogun pane; the answer arrives as a letter from tono)"

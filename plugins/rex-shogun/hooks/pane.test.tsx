@@ -37,6 +37,15 @@ const SNAPSHOT = {
       options: ['消す', '残す'],
       answer: null,
     },
+    {
+      id: '20261218T100100-2',
+      kind: 'request',
+      from: 'shogun',
+      at: '2026-12-18T10:01:00+0900',
+      question: 'wrangler login してほしい',
+      options: ['済んだ', 'できない'],
+      answer: null,
+    },
   ],
   letters: [{ at: '20261218T110000', to: 'shogun', from: 'karo', subject: '報告: 完了', unread: true }],
 }
@@ -89,6 +98,11 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: '20261218T100000-1-2' })
   expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '2'])
+  expect(await ui.find({ type: 'Text', text: /【依頼】wrangler login してほしい/ })).toBeDefined()
+  await ui.press({ key: '20261218T100100-2-1' })
+  expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100100-2', '1'])
+  await ui.input({ key: '20261218T100000-1-text', text: '今日は残す' })
+  expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '--text', '今日は残す'])
   await ui.unmount()
 })
 

@@ -12,6 +12,8 @@ export type Agent = {
 
 export type Decision = {
   id: string
+  /** decision: 選択肢から選ぶ判断。request: 殿にやってもらう依頼（済んだ / できない）。古い記録にはない */
+  kind?: 'decision' | 'request'
   from: string
   at: string
   question: string

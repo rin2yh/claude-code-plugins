@@ -123,8 +123,11 @@ async function show($: EngineInterface, target: string) {
   await refresh($)
 }
 
-async function answer($: EngineInterface, target: string, id: string, pick: number) {
-  const ran = await $.process.run([`${$.plugin.root}/bin/shogun-answer`, '-s', target, id, String(pick)])
+// pick は選択肢の番号、または殿が書いた一言
+async function answer($: EngineInterface, target: string, id: string, pick: number | string) {
+  const how = typeof pick === 'number' ? [String(pick)] : ['--text', pick]
+  if (typeof pick === 'string' && !pick.trim()) return
+  const ran = await $.process.run([`${$.plugin.root}/bin/shogun-answer`, '-s', target, id, ...how])
   const said = (ran.stdout + ran.stderr).trim()
   $.ui.toast(ran.exitCode === 0 ? `下知を伝えた: ${said}` : `伝えられなかった: ${said}`)
   await refresh($)
@@ -171,7 +174,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Markdown } = $.ui.resolve(e)
+    const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
     const target = await read($, session)
     const snap = await read($, snapshot)
     const failed = await read($, error)
@@ -184,7 +187,7 @@ export const register: Register = on => {
         {!snap && !failed && <Text dimColor>{target ?? '-'} の戦況を読んでいる…</Text>}
         {snap && (
           <Box flexDirection="column">
-            <Text bold>判断待ち</Text>
+            <Text bold>判断・依頼</Text>
             {snap.decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
@@ -202,6 +205,7 @@ export const register: Register = on => {
             {snap.decisions.map(d => (
               <Box flexDirection="column" marginBottom={1}>
                 <Text>
+                  <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>{d.kind === 'request' ? '【依頼】' : '【判断】'}</Text>
                   {d.question} <Text dimColor>（{d.from}）</Text>
                 </Text>
                 <Box flexDirection="row" flexWrap="wrap" gap={1}>
@@ -211,6 +215,12 @@ export const register: Register = on => {
                     </Button>
                   ))}
                 </Box>
+                <Input
+                  key={`${d.id}-text`}
+                  placeholder="一言で返す（Enter で送る）"
+                  submitLabel="送る"
+                  onSubmit={v => answer($, snap.session, d.id, v)}
+                />
               </Box>
             ))}
 

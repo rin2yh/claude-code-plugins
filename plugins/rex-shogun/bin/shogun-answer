@@ -5,6 +5,7 @@ source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
 
 usage() {
   echo "usage: shogun-answer [-s SESSION] <decision-id> <option-number>   (option numbers start at 1)" >&2
+  echo "       shogun-answer [-s SESSION] <decision-id> --text <words>   (answer in the lord's own words)" >&2
 }
 
 SESSION="${SHOGUN_SESSION:-shogun}"
@@ -16,10 +17,19 @@ while [[ $# -gt 0 ]]; do
     *) break ;;
   esac
 done
-[[ $# -eq 2 ]] || { usage; exit 2; }
+PICK=""
+TEXT=""
+if [[ $# -eq 3 && "$2" == --text ]]; then
+  TEXT="$3"
+  [[ -n "${TEXT//[[:space:]]/}" ]] || { usage; exit 2; }
+elif [[ $# -eq 2 ]]; then
+  PICK="$2"
+  [[ "$PICK" =~ ^[1-9]$ ]] || { usage; exit 2; }
+else
+  usage; exit 2
+fi
 ID="$1"
-PICK="$2"
-[[ "$ID" =~ ^[0-9T-]+$ && "$PICK" =~ ^[1-9]$ ]] || { usage; exit 2; }
+[[ "$ID" =~ ^[0-9T-]+$ ]] || { usage; exit 2; }
 
 check_session_label "$SESSION"
 require_jq
@@ -32,13 +42,19 @@ LOCK="$DIR/decisions/.$ID.lock"
 mkdir "$LOCK" 2>/dev/null || { echo "shogun-answer: '$ID' is being answered" >&2; exit 1; }
 trap 'rmdir "$LOCK"' EXIT
 jq -e '.answer == null' "$FILE" >/dev/null || { echo "shogun-answer: '$ID' is already answered" >&2; exit 1; }
-ANSWER="$(jq -r --argjson i "$PICK" '.options[$i - 1] // empty' "$FILE")"
-[[ -n "$ANSWER" ]] || { echo "shogun-answer: '$ID' has no option $PICK" >&2; exit 2; }
+if [[ -n "$PICK" ]]; then
+  ANSWER="$(jq -r --argjson i "$PICK" '.options[$i - 1] // empty' "$FILE")"
+  [[ -n "$ANSWER" ]] || { echo "shogun-answer: '$ID' has no option $PICK" >&2; exit 2; }
+else
+  ANSWER="$TEXT"
+fi
 
 jq --arg answer "$ANSWER" --arg at "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
   '.answer = $answer | .answered_at = $at' "$FILE" > "$FILE.tmp"
 mv "$FILE.tmp" "$FILE"
 
 TO="$(jq -r '.from' "$FILE")"
-BODY="$(jq -r '"殿の判断（\(.id)）\n問い: \(.question)\n答え: \(.answer)"' "$FILE")"
+BODY="$(jq -r 'if .kind == "request"
+  then "殿の返事（依頼 \(.id)）\n依頼: \(.question)\n返事: \(.answer)"
+  else "殿の判断（\(.id)）\n問い: \(.question)\n答え: \(.answer)" end' "$FILE")"
 SHOGUN_AGENT=tono SHOGUN_SESSION="$SESSION" SHOGUN_DIR="$DIR" "${BASH_SOURCE[0]%/*}/shogun-send" "$TO" "$BODY"
