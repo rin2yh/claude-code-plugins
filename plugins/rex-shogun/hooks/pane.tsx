@@ -177,6 +177,24 @@ export const openDecision = (ids: string[], chosen: string | null): string | nul
   return chosen !== null && ids.includes(chosen) ? chosen : (ids[0] ?? null)
 }
 
+// 判断・依頼の問いを見出しの一行と本文に分ける。将軍がコマンドの出力ごと問いに貼ると数十行になり、
+// 選択肢と入力欄が画面の外に押し出されて答えられなくなるので、本文は先頭の limit 行だけ見せる
+export const splitQuestion = (question: string, limit = 6): { title: string; body: string[]; hidden: number } => {
+  const lines = question.split('\n').map(l => l.trimEnd())
+  const at = lines.findIndex(l => l.trim() !== '')
+  const title = at < 0 ? '' : (lines[at] ?? '').trim()
+  const rest = at < 0 ? [] : lines.slice(at + 1)
+  while (rest.length > 0 && rest[rest.length - 1] === '') rest.pop()
+  while (rest.length > 0 && rest[0] === '') rest.shift()
+  return { title, body: rest.slice(0, limit), hidden: Math.max(0, rest.length - limit) }
+}
+
+// コマンドのボタンに出す名前。複数行の塊は一行目と残りの行数だけにする
+export const commandLabel = (command: string): string => {
+  const [first = '', ...more] = command.split('\n')
+  return more.length > 0 ? `${first} …（ほか ${more.length} 行）` : first
+}
+
 // 文中のコマンドを拾う。``` で囲んだ塊はまるごと一つ、`…` は一つずつ。同じものは一度だけ
 export const commandsIn = (text: string): string[] => {
   const found: string[] = []
@@ -418,6 +436,7 @@ export const register: Register = on => {
             ))}
             {decisions.map(d => {
               const isOpen = d.id === opened
+              const q = splitQuestion(d.question)
               return (
                 <Box flexDirection="column" marginBottom={isOpen ? 1 : 0}>
                   {/* Box を挟んだ Button はカードとして括弧なしで描かれ、行全体が押せる */}
@@ -428,15 +447,23 @@ export const register: Register = on => {
                         <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
                           {d.kind === 'request' ? '【依頼】' : '【判断】'}
                         </Text>
-                        {d.question} <Text dimColor>（{d.from}）</Text>
+                        {q.title} <Text dimColor>（{d.from}）</Text>
                       </Text>
                     </Box>
                   </Button>
                   {isOpen && (
                     <Box flexDirection="column">
+                      {q.body.length > 0 && (
+                        <Box flexDirection="column" paddingLeft={2}>
+                          {q.body.map(line => (
+                            <Text wrap="truncate-end">{line === '' ? ' ' : line}</Text>
+                          ))}
+                          {q.hidden > 0 && <Text dimColor>{`…ほか ${q.hidden} 行（${d.from} のペインで見る）`}</Text>}
+                        </Box>
+                      )}
                       {commandsIn(d.question).map((c, i) => (
                         <Button key={`${d.id}-copy-${i}`} plain onPress={p => copy($, c, p.surface)}>
-                          {`⧉ ${c}`}
+                          {`⧉ ${commandLabel(c)}`}
                         </Button>
                       ))}
                       <Box flexDirection="row" flexWrap="wrap" columnGap={3}>

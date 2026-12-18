@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { commandsIn, foldOrders, openDecision, splitOrders, tablesToLists } from './pane'
+import { commandLabel, commandsIn, foldOrders, openDecision, splitOrders, splitQuestion, tablesToLists } from './pane'
 
 // ペインは状態の読み込みを待たずに開くので、読み終わるまで数周回す
 const loaded = async () => {
@@ -420,4 +420,20 @@ test('依頼と戦況板のコマンドは押すとクリップボードに写�
     { text: 'pnpm deploy', surface: 'terminal' },
   ])
   await ui.unmount()
+})
+
+test('splitQuestion: 一行目を見出しにし、本文は先頭の limit 行だけ残す', () => {
+  const q = ['ローカルの鍵がない件の直し方', 'Already up to date', '', 'a', 'b', 'c', 'd', 'e', ''].join('\n')
+  expect(splitQuestion(q, 3)).toEqual({
+    title: 'ローカルの鍵がない件の直し方',
+    body: ['Already up to date', '', 'a'],
+    hidden: 4,
+  })
+  expect(splitQuestion('一行だけ')).toEqual({ title: '一行だけ', body: [], hidden: 0 })
+  expect(splitQuestion('\n\n  先頭が空行  \n本文')).toEqual({ title: '先頭が空行', body: ['本文'], hidden: 0 })
+})
+
+test('commandLabel: 複数行のコマンドは一行目と残りの行数にする', () => {
+  expect(commandLabel('wrangler login')).toBe('wrangler login')
+  expect(commandLabel('cd app\npnpm i\npnpm dev')).toBe('cd app …（ほか 2 行）')
 })
