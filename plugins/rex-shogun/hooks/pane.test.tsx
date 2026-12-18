@@ -6,7 +6,16 @@ const SNAPSHOT = {
   session: 'shogun',
   dir: '/state/rex-shogun/shogun',
   agents: [
-    { agent: 'shogun', state: 'up', unread: 0, model: 'opus', max_bloom: '-' },
+    { agent: 'shogun', state: 'up', unread: 0, model: 'opus', max_bloom: '-', activity: 'done', activity_msg: '' },
+    {
+      agent: 'karo',
+      state: 'up',
+      unread: 0,
+      model: 'sonnet',
+      max_bloom: '-',
+      activity: 'working',
+      activity_msg: '下命を分ける',
+    },
     { agent: 'ashigaru1', state: 'down', unread: 2, model: 'haiku', max_bloom: '3' },
   ],
   dashboard: '# 戦況\n\n- 調査中\n',
@@ -60,6 +69,9 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /DB を消してよいか/ }))?.text).toContain('DB を消してよいか')
     expect(await ui.find({ type: 'Text', text: /karo→shogun 報告: 完了/ })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /^● shogun/ }))?.text).toContain('待機 未読0')
+    expect((await ui.find({ type: 'Text', text: /^● karo/ }))?.text).toContain('作業中 未読0')
+    expect(await ui.find({ type: 'Text', text: '下命を分ける' })).toBeDefined()
     await ui.unmount()
   }
 

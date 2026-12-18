@@ -28,7 +28,24 @@ if ! resolve_session; then
   exit 1
 fi
 restore_label "shogun-status (${SHOGUN_AGENT:-outside})"
-LIVE="$(rex block ls -s "$SESSION_ID" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
+# ラベルとブロック ID の組。ラベルのないブロックは除く
+LIVE="$(rex block ls -s "$SESSION_ID" --json 2>/dev/null \
+  | jq -r '.blocks[] | select(.label != null and .label != "") | "\(.label)\t\(.block_id)"' 2>/dev/null || true)"
+
+block_of() {
+  awk -F'\t' -v a="$1" '$1 == a { print $2; exit }' <<<"$LIVE"
+}
+
+# Claude Code が OSC 7501 で Rex に知らせている動作状態。先頭（ルート）の記録の state と msg を
+# タブ区切りで返す。読めなければ state は "-"
+activity_of() {
+  local block="$1" out
+  if [[ -n "$block" ]] && out="$(rex --timeout "${SHOGUN_REX_TIMEOUT:-10s}" block call -s "$SESSION_ID" --block "$block" program_status 2>/dev/null)"; then
+    jq -r '(.records[0] // {}) | "\(.state // "-")\t\(.msg // "" | gsub("[\t\n]"; " "))"' <<<"$out" 2>/dev/null || printf -- '-\t\n'
+  else
+    printf -- '-\t\n'
+  fi
+}
 
 agents=()
 while IFS=$'\t' read -r a _; do agents+=("$a"); done < "$DIR/models"
@@ -62,10 +79,14 @@ pending_decisions() {
 if [[ "$JSON" -eq 1 ]]; then
   for a in "${agents[@]}"; do
     unread=("$DIR/inbox/$a"/*.md)
-    if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
+    block="$(block_of "$a")"
+    if [[ -n "$block" ]]; then state=up; else state=down; fi
+    IFS=$'\t' read -r activity activity_msg < <(activity_of "$block")
     jq -n --arg agent "$a" --arg state "$state" --argjson unread "${#unread[@]}" \
       --arg model "$(model_of "$a" 2)" --arg max_bloom "$(model_of "$a" 3)" \
-      '{agent: $agent, state: $state, unread: $unread, model: $model, max_bloom: $max_bloom}'
+      --arg activity "$activity" --arg activity_msg "$activity_msg" \
+      '{agent: $agent, state: $state, unread: $unread, model: $model, max_bloom: $max_bloom,
+        activity: $activity, activity_msg: $activity_msg}'
   done | jq -s \
     --arg session "$SESSION" --arg dir "$DIR" \
     --rawfile dashboard "$DIR/dashboard.md" \
@@ -79,11 +100,14 @@ fi
 
 echo "session: $SESSION_LABEL ($SESSION_ID)"
 echo
-printf '%-10s %-6s %-6s %-24s %s\n' AGENT STATE UNREAD MODEL MAX_BLOOM
+printf '%-10s %-6s %-8s %-6s %-24s %-9s %s\n' AGENT STATE ACTIVITY UNREAD MODEL MAX_BLOOM DOING
 for a in "${agents[@]}"; do
   unread=("$DIR/inbox/$a"/*.md)
-  if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
-  printf '%-10s %-6s %-6d %-24s %s\n' "$a" "$state" "${#unread[@]}" "$(model_of "$a" 2)" "$(model_of "$a" 3)"
+  block="$(block_of "$a")"
+  if [[ -n "$block" ]]; then state=up; else state=down; fi
+  IFS=$'\t' read -r activity activity_msg < <(activity_of "$block")
+  printf '%-10s %-6s %-8s %-6d %-24s %-9s %s\n' "$a" "$state" "$activity" "${#unread[@]}" \
+    "$(model_of "$a" 2)" "$(model_of "$a" 3)" "$activity_msg"
 done
 echo
 echo "dashboard: $DIR/dashboard.md"

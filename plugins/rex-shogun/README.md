@@ -35,7 +35,7 @@
 `/rex-shogun:deploy` で出陣すると、出陣を命じた殿のセッションの横に戦況ペインが開きます。5 秒ごとに `shogun-status --json` を読み、次の内容を表示します。
 
 - 判断待ち: 将軍が `shogun-ask` で載せた問い。選択肢のボタンを押すと、答えが `tono`（殿）からの書状として将軍に届きます
-- 顔ぶれ: 生死・未読数・モデル・`MAX_BLOOM`
+- 顔ぶれ: 生死・動作状態（作業中・確認待ち・待機など、作業中は内容も）・未読数・モデル・`MAX_BLOOM`
 - 最近の書状: 直近 8 通の時刻・送り主→宛先・1 行目
 - 戦況板: `dashboard.md` の中身
 
@@ -123,7 +123,7 @@
 | コマンド | 内容 |
 |---|---|
 | `shogun-deploy` | 出陣。`/rex-shogun:deploy` から呼ばれる |
-| `shogun-status [--json]` | 顔ぶれ・生死・未読数・モデル・`MAX_BLOOM` を表示する。`--json` では判断待ち・最近の書状・戦況板も出す |
+| `shogun-status [--json]` | 顔ぶれ・生死・動作状態・未読数・モデル・`MAX_BLOOM` を表示する。動作状態は Claude Code が Rex に知らせている値（`program_status`）。`--json` では判断待ち・最近の書状・戦況板も出す |
 | `shogun-retreat [--purge]` | セッションを終える。`--purge` で状態も消す |
 | `shogun-send <宛先> <本文>` | 書状を送る（隊列の中で使う） |
 | `shogun-inbox` | 自分宛ての未読を読む（隊列の中で使う） |
