@@ -53,7 +53,8 @@ const clip = (text: string): string => {
 
 // 戦況板の表は狭いペインで崩れるので、一行一項目の箇条書きに直す。
 // 先頭の列を太字に、最後の列（メモ・指摘）は短く切ってコロンの後ろに置く。
-// 完了・合格の行は省き、何件あったかだけ書く
+// 完了・合格の行は省き、何件あったかだけ書く。
+// 任務の表（状態の列がある表）では、担当が足軽の行は出さない（足軽の様子は顔ぶれで足りる）
 export const tablesToLists = (markdown: string): string => {
   const lines = markdown.split('\n')
   const out: string[] = []
@@ -66,9 +67,11 @@ export const tablesToLists = (markdown: string): string => {
     const header = cells(line)
     const col = header.findIndex(h => h in SETTLED)
     const settledValue = col >= 0 ? SETTLED[header[col] ?? ''] : undefined
+    const owner = header.includes('状態') ? header.indexOf('担当') : -1
     let settled = 0
     for (i += 2; i < lines.length && (lines[i] ?? '').trim().startsWith('|'); i++) {
       const row = cells(lines[i] ?? '')
+      if (owner >= 0 && /^ashigaru/.test(row[owner] ?? '')) continue
       if (settledValue && row[col] === settledValue) {
         settled++
         continue
