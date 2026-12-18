@@ -22,11 +22,16 @@ check_session_label "$SESSION"
 require_jq
 
 DIR="$STATE_ROOT/$SESSION"
-SESSION_ID="$(session_id_of "$SESSION")"
-
 if [[ ! -d "$DIR" ]]; then
   echo "shogun-retreat: '$SESSION' is not a rex-shogun session" >&2
   exit 1
+fi
+
+if resolve_session; then
+  restore_label "shogun-retreat (${SHOGUN_AGENT:-outside})"
+else
+  [[ "$RESOLVE_ERR" != "rex ls failed" ]] || { echo "shogun-retreat: rex ls failed" >&2; exit 1; }
+  SESSION_ID=""
 fi
 
 purge() {

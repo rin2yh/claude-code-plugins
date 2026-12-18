@@ -23,7 +23,12 @@ DIR="$STATE_ROOT/$SESSION"
 [[ -d "$DIR" ]] || { echo "shogun-status: no state for session '$SESSION'" >&2; exit 1; }
 require_jq
 
-LIVE="$(rex block ls -s "$SESSION" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
+if ! resolve_session; then
+  echo "shogun-status: session not found: $RESOLVE_ERR" >&2
+  exit 1
+fi
+restore_label "shogun-status (${SHOGUN_AGENT:-outside})"
+LIVE="$(rex block ls -s "$SESSION_ID" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
 
 agents=()
 while IFS=$'\t' read -r a _; do agents+=("$a"); done < "$DIR/models"
@@ -72,6 +77,8 @@ if [[ "$JSON" -eq 1 ]]; then
   exit 0
 fi
 
+echo "session: $SESSION_LABEL ($SESSION_ID)"
+echo
 printf '%-10s %-6s %-6s %-24s %s\n' AGENT STATE UNREAD MODEL MAX_BLOOM
 for a in "${agents[@]}"; do
   unread=("$DIR/inbox/$a"/*.md)

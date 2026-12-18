@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
 
 usage() {
   echo "usage: shogun-send <to> [message...]   (message is read from stdin when omitted)" >&2
@@ -19,6 +21,8 @@ fi
 TO="$1"
 shift
 FROM="$SHOGUN_AGENT"
+SESSION="$SHOGUN_SESSION"
+DIR="$SHOGUN_DIR"
 valid_agent() {
   awk -F'\t' -v a="$1" '$1 == a { found = 1 } END { exit !found }' "$SHOGUN_DIR/models"
 }
@@ -35,6 +39,8 @@ allowed_route "$FROM" "$TO" || {
   echo "shogun-send: route $FROM -> $TO is not allowed (allowed: tono->shogun, shogun<->karo, karo<->gunshi, karo<->ashigaru, ashigaru->gunshi)" >&2
   exit 2
 }
+
+require_jq
 
 BOX="$SHOGUN_DIR/inbox/$TO"
 if [[ "$NUDGE" -eq 0 ]]; then
@@ -60,13 +66,19 @@ NOTICE="[rex-shogun] 書状が届いた。shogun-inbox を実行して読め。"
 
 input_box_state() {
   local esc=$'\e' screen
-  if ! screen="$(rex capture -s "$SHOGUN_SESSION" -b "$1" --format vt --trim 2>/dev/null)"; then
+  if ! screen="$(rex capture -s "$SESSION_ID" -b "$1" --format vt --trim 2>/dev/null)"; then
     echo gone
     return
   fi
   screen="$(LC_ALL=C sed -E "s/${esc}\[2m[^${esc}]*(${esc}\[0m)?//g; s/${esc}\[[0-9;?]*[A-Za-z]//g; s/$(printf '\r')//g" <<<"$screen" | tail -n 40)"
   LC_ALL=C awk -v nbsp=$'\xc2\xa0' -v prompt=$'\xe2\x9d\xaf' -v rule=$'\xe2\x94\x80' -v notice="$NOTICE" '
-    function is_rule(s) { if (s == "") return 0; gsub(rule, "", s); return s == "" }
+    # 入力欄を囲む罫線。セッション名が付くと「──── 名前 ─」のように中に文字が入るので、
+    # 罫線 3 文字で始まり罫線で終わる行を罫線とみなす
+    function is_rule(s) {
+      sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
+      if (substr(s, 1, 3 * length(rule)) != rule rule rule) return 0
+      return substr(s, length(s) - length(rule) + 1) == rule
+    }
     function squash(s) { gsub(nbsp, "", s); gsub(/[ \t]/, "", s); return s }
     { line[NR] = $0 }
     END {
@@ -125,12 +137,12 @@ try_notify() {
     unknown) REASON="the input box was not found"; return 1 ;;
   esac
   if [[ "$state" == empty ]]; then
-    rex send -s "$SHOGUN_SESSION" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~' || { REASON="rex send failed"; return 1; }
+    rex send -s "$SESSION_ID" -b "$TO" $'\e[200~'"$NOTICE"$'\e[201~' || { REASON="rex send failed"; return 1; }
     sleep 0.2
     after="$(input_box_state "$TO")"
     [[ "$after" == notice ]] || { REASON="the notice did not land in the input box ($state -> $after)"; return 1; }
   fi
-  rex send-key -s "$SHOGUN_SESSION" -b "$TO" enter || { REASON="rex send-key failed"; return 1; }
+  rex send-key -s "$SESSION_ID" -b "$TO" enter || { REASON="rex send-key failed"; return 1; }
 }
 
 unread() {
@@ -146,12 +158,19 @@ if [[ "$NUDGE" -eq 1 ]]; then
   for ((n = 0; n < ${SHOGUN_NUDGE_TRIES:-10}; n++)); do
     sleep "${SHOGUN_NUDGE_INTERVAL:-30}"
     unread || exit 0
+    resolve_session || exit 0
+    restore_label "shogun-send --nudge ($FROM)"
     notify && exit 0
     [[ "$REASON" != gone ]] || exit 0
   done
   exit 0
 fi
 
+if ! resolve_session; then
+  echo "shogun-send: the letter is saved in $TO's inbox, but $TO was not notified: $RESOLVE_ERR (see shogun-status)" >&2
+  exit 1
+fi
+restore_label "shogun-send ($FROM)"
 if notify; then
   echo "sent: $FROM -> $TO"
   exit 0
