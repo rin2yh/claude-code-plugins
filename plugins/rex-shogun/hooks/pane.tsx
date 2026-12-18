@@ -116,8 +116,15 @@ const parseOrder = (name: string, body: string): Order => {
     .map(x => x.trim())
     .filter(x => x !== '')
   const items = /[(（]1[)）]/.test(first) ? numbered : splitTop(first, /[、]/)
-  return { name: name.replace(/・?完了$/, ''), done: /完了/.test(name), items, notes }
+  return { name: name.replace(DONE_SUFFIX, ''), done: isDone(name, body), items, notes }
 }
+
+const DONE_SUFFIX = /[・:：\s]*(完了|済み?|見送り|取り下げ|中止)$/
+
+// 陣が片付いたか。【第3陣・完了】のように名に印があるか、本文の頭が ✓ か、
+// 本文に「（完了・マージ済み）」のような括弧書きの印があれば片付いたとみなす
+const isDone = (name: string, body: string): boolean =>
+  /完了/.test(name) || DONE_SUFFIX.test(name) || /^\s*[✓✔✅]/.test(body) || /[(（]\s*完了/.test(body)
 
 // 戦況板の「## 下命」を陣ごとに切り出す。【…】で始まる行が 1 つもなければ切り出さない。
 // 残り（rest）からは下命の節と、ペインの見出しと重なる先頭の「# 戦況」を除く

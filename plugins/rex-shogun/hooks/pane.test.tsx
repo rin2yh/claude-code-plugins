@@ -254,6 +254,23 @@ test('下命は陣ごとに、やることと添え書きに分ける', () => {
     ],
     rest: ['', '## 任務', '- なし'].join('\n'),
   })
+  const done = splitOrders(
+    [
+      '## 下命',
+      '【第5陣】E2E の待ち方を正す。',
+      '【第4陣・見送り】文字数上限。',
+      '【第3陣】フォームのエラー表示（完了・マージ済み）。',
+      '【急ぎ】✓ Workers Builds の原因と対応。',
+      '【第2陣済】wt の片付け。',
+    ].join('\n'),
+  ).orders?.map(o => [o.name, o.done])
+  expect(done).toEqual([
+    ['第5陣', false],
+    ['第4陣', true],
+    ['第3陣', true],
+    ['急ぎ', true],
+    ['第2陣', true],
+  ])
   expect(splitOrders('# 戦況\n\n## 下命\n目的だけ\n')).toEqual({
     orders: null,
     rest: '\n## 下命\n目的だけ\n',
