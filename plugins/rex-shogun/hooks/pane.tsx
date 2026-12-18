@@ -406,27 +406,35 @@ export const register: Register = on => {
               const isOpen = d.id === opened
               return (
                 <Box flexDirection="column" marginBottom={isOpen ? 1 : 0}>
-                  {/* 中身を Text にした Button は括弧なしで描かれ、行全体が押せる */}
+                  {/* Box を挟んだ Button はカードとして括弧なしで描かれ、行全体が押せる */}
                   <Button key={`${d.id}-toggle`} onPress={() => toggle($, d.id, isOpen)}>
-                    <Text wrap={isOpen ? 'wrap' : 'truncate-end'}>
-                      {isOpen ? '▾ ' : '▸ '}
-                      <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
-                        {d.kind === 'request' ? '【依頼】' : '【判断】'}
+                    <Box>
+                      <Text wrap={isOpen ? 'wrap' : 'truncate-end'}>
+                        {isOpen ? '▾ ' : '▸ '}
+                        <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
+                          {d.kind === 'request' ? '【依頼】' : '【判断】'}
+                        </Text>
+                        {d.question} <Text dimColor>（{d.from}）</Text>
                       </Text>
-                      {d.question} <Text dimColor>（{d.from}）</Text>
-                    </Text>
+                    </Box>
                   </Button>
                   {isOpen && (
                     <Box flexDirection="column">
                       {commandsIn(d.question).map((c, i) => (
-                        <Button key={`${d.id}-copy-${i}`} onPress={p => copy($, c, p.surface)}>
+                        <Button key={`${d.id}-copy-${i}`} plain onPress={p => copy($, c, p.surface)}>
                           {`⧉ ${c}`}
                         </Button>
                       ))}
-                      <Box flexDirection="row" flexWrap="wrap" gap={1}>
+                      <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
                         {d.options.map((o, i) => (
-                          <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d, i + 1)}>
-                            {`${i + 1}. ${o}`}
+                          // plain で hotkey があると「1: 選択肢」と描かれ、数字キーでも押せる
+                          <Button
+                            key={`${d.id}-${i + 1}`}
+                            plain
+                            hotkey={i < 9 ? String(i + 1) : undefined}
+                            onPress={() => answer($, snap.session, d, i + 1)}
+                          >
+                            {i < 9 ? o : `${i + 1}: ${o}`}
                           </Button>
                         ))}
                       </Box>
@@ -492,18 +500,22 @@ export const register: Register = on => {
                       <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
                     ) : o.name !== openedOrder ? (
                       <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
-                        <Text wrap="truncate-end">
-                          {'▸ '}
-                          <Text bold color="yellow">
-                            {o.name}
+                        <Box>
+                          <Text wrap="truncate-end">
+                            {'▸ '}
+                            <Text bold color="yellow">
+                              {o.name}
+                            </Text>
+                            {`  ${o.items.join('、')}`}
                           </Text>
-                          {`  ${o.items.join('、')}`}
-                        </Text>
+                        </Box>
                       </Button>
                     ) : (
                       <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
                         <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
-                          <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+                          <Box>
+                            <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+                          </Box>
                         </Button>
                         {o.items.map(item => (
                           <Text>{`・${item}`}</Text>
@@ -522,7 +534,7 @@ export const register: Register = on => {
                 <Box flexDirection="column" marginTop={1}>
                   <Text bold>コマンド（押すと写す）</Text>
                   {boardCommands.map((c, i) => (
-                    <Button key={`board-copy-${i}`} onPress={p => copy($, c, p.surface)}>
+                    <Button key={`board-copy-${i}`} plain onPress={p => copy($, c, p.surface)}>
                       {`⧉ ${c}`}
                     </Button>
                   ))}
