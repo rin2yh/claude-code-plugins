@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { tablesToLists } from './pane'
+
 const SNAPSHOT = {
   session: 'shogun',
   dir: '/state/rex-shogun/shogun',
@@ -65,6 +67,37 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
   await ui.press({ key: '20261218T100000-1-2' })
   expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '2'])
   await ui.unmount()
+})
+
+test('戦況板の表は箇条書きに直し、ほかはそのまま残す', () => {
+  const board = [
+    '# 戦況',
+    '',
+    '## 任務',
+    '| 任務ID | 難易度 | 担当 | 状態 | メモ |',
+    '|---|---|---|---|---|',
+    '| task-001 | L3 | ashigaru1 | 完了 | PR #1 マージ済み |',
+    '| task-002 | L2 | | 保留 | |',
+    '',
+    '## 検分',
+    '| 任務ID | 担当 | 判定 | 指摘 |',
+    '|---|---|---|---|',
+    '',
+    '後書き',
+  ].join('\n')
+  expect(tablesToLists(board)).toBe(
+    [
+      '# 戦況',
+      '',
+      '## 任務',
+      '- **task-001** L3 · ashigaru1 · 完了: PR #1 マージ済み',
+      '- **task-002** L2 · 保留',
+      '',
+      '## 検分',
+      '',
+      '後書き',
+    ].join('\n'),
+  )
 })
 
 test('-s を付けた出陣はその隊列を見る', async ($, on) => {
