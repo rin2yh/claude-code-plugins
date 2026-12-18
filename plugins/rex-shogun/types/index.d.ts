@@ -4,6 +4,10 @@ export type Agent = {
   unread: number
   model: string
   max_bloom: string
+  /** Claude Code が Rex に知らせている動作状態（idle / working / done / blocked / error）。読めなければ "-" */
+  activity?: string
+  /** 作業中の内容の一行 */
+  activity_msg?: string
 }
 
 export type Decision = {

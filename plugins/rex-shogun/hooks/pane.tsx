@@ -58,6 +58,24 @@ export const tablesToLists = (markdown: string): string => {
   return out.join('\n')
 }
 
+// Rex の program_status の state を、顔ぶれに出す言葉と色にする。知らない値は待機と同じ扱い
+export const activityLabel = (activity: string | undefined): { text: string; color?: string } | null => {
+  switch (activity) {
+    case undefined:
+    case '-':
+    case '':
+      return null
+    case 'working':
+      return { text: '作業中', color: 'yellow' }
+    case 'blocked':
+      return { text: '確認待ち', color: 'magenta' }
+    case 'error':
+      return { text: 'エラー', color: 'red' }
+    default:
+      return { text: '待機' }
+  }
+}
+
 async function refresh($: EngineInterface) {
   const target = await read($, session)
   if (!target) return
@@ -162,14 +180,32 @@ export const register: Register = on => {
             ))}
 
             <Text bold>顔ぶれ</Text>
-            {snap.agents.map(a => (
-              <Text>
-                <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
-                {` ${a.agent.padEnd(10)} `}
-                <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
-                <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` L${a.max_bloom}`}`}</Text>
-              </Text>
-            ))}
+            {snap.agents.map(a => {
+              const act = a.state === 'up' ? activityLabel(a.activity) : null
+              return (
+                <Box flexDirection="column">
+                  <Text>
+                    <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
+                    {` ${a.agent.padEnd(10)} `}
+                    {act &&
+                      (act.color ? (
+                        <Text color={act.color}>{`${act.text} `}</Text>
+                      ) : (
+                        <Text dimColor>{`${act.text} `}</Text>
+                      ))}
+                    <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
+                    <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` L${a.max_bloom}`}`}</Text>
+                  </Text>
+                  {act?.color && a.activity_msg && (
+                    <Box paddingLeft={2}>
+                      <Text dimColor wrap="truncate-end">
+                        {a.activity_msg}
+                      </Text>
+                    </Box>
+                  )}
+                </Box>
+              )
+            })}
 
             <Text bold>最近の書状</Text>
             {snap.letters.length === 0 && <Text dimColor>なし</Text>}
