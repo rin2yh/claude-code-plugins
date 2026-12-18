@@ -475,7 +475,7 @@ export const register: Register = on => {
                           <Text dimColor>{`${act.text} `}</Text>
                         ))}
                       <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
-                      <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` L${a.max_bloom}`}`}</Text>
+                      <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` 難易度L${a.max_bloom}まで`}`}</Text>
                     </Text>
                   </Box>
                   {act?.color && a.activity_msg && (
