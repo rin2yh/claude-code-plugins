@@ -144,7 +144,7 @@
 | `shogun-order [-s SESSION] <依頼>` | 殿からの新しい依頼を将軍へ書状で届ける。戦況ペインの入力欄から呼ばれる |
 | `shogun-answer [-s SESSION] <ID> <番号>` または `<ID> --text <一言>` | 判断や依頼に答え、起票した将軍へ書状で届ける。戦況ペインのボタンから呼ばれる |
 
-同じ名前で出陣し直すと、前回の状態は `<state>/rex-shogun/.archive/` に退避されます。
+同じ名前で出陣し直すと、前回の状態は `<state>/rex-shogun/.archive/` に退避されます。退避は新しい 5 件（`SHOGUN_KEEP_ARCHIVE` で変更）だけ残し、古いものから消します。既読の書状も一人あたり新しい 200 通（`SHOGUN_KEEP_READ` で変更）だけ残します。
 
 ## 本家との違い
 

@@ -9,6 +9,18 @@ READ="$BOX/read"
 mkdir -p "$READ"
 
 shopt -s nullglob
+
+# 既読は一人あたり新しい SHOGUN_KEEP_READ 通（既定 200）だけ残し、古いものから消す。
+# ファイル名が送った時刻で始まるので、名前の順が古い順になる
+prune_read() {
+  local keep="${SHOGUN_KEEP_READ:-200}" old
+  [[ "$keep" =~ ^[0-9]+$ ]] || keep=200
+  old=("$READ"/*.md)
+  if [[ ${#old[@]} -gt $keep ]]; then
+    rm -f -- "${old[@]:0:${#old[@]}-keep}"
+  fi
+}
+trap prune_read EXIT
 files=("$BOX"/*.md)
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "(no new messages)"

@@ -127,6 +127,15 @@ if [[ -e "$DIR" ]]; then
   mkdir -p "$STATE_ROOT/.archive"
   mv "$DIR" "$ARCHIVE"
   echo "previous state moved to $ARCHIVE"
+  # 退避は新しい SHOGUN_KEEP_ARCHIVE 件（既定 5）だけ残す。いま退避した分は必ず残る
+  keep="${SHOGUN_KEEP_ARCHIVE:-5}"
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || keep=5
+  # 名前の末尾が退避した時刻なので、それで新しい順に並べる
+  for d in "$STATE_ROOT/.archive"/*; do
+    [[ -d "$d" ]] && printf '%s\t%s\n' "${d##*-}" "$d"
+  done | sort -r | tail -n +"$((keep + 1))" | cut -f2- | while IFS= read -r old; do
+    [[ -n "$old" ]] && rm -rf -- "$old"
+  done
 fi
 mkdir -p "$DIR/inbox"
 WORKDIR="$PWD"
