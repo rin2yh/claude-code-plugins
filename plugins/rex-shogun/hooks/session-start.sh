@@ -4,6 +4,9 @@ set -euo pipefail
 [[ -n "${SHOGUN_AGENT:-}" && -n "${SHOGUN_DIR:-}" ]] || exit 0
 INPUT="$(cat)"
 SOURCE="$(jq -r '.source // empty' <<<"$INPUT" 2>/dev/null || true)"
+# 起動したモデルを残す。返事のたびに Stop フックが会話記録から拾い直す
+MODEL="$(jq -r '.model // empty' <<<"$INPUT" 2>/dev/null || true)"
+[[ -z "$MODEL" ]] || { mkdir -p "$SHOGUN_DIR/model" && printf '%s\n' "$MODEL" > "$SHOGUN_DIR/model/$SHOGUN_AGENT"; } || true
 
 # 隊列の Rex セッション名が変わっていたら戻す。失敗してもフックは止めず、stdout には何も出さない
 if [[ -n "${SHOGUN_SESSION:-}" ]] && command -v jq >/dev/null; then

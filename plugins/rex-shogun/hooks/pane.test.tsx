@@ -2,6 +2,11 @@ import { expect, test } from 'claude-code/testing'
 
 import { commandsIn, foldOrders, openDecision, splitOrders, tablesToLists } from './pane'
 
+// ペインは状態の読み込みを待たずに開くので、読み終わるまで数周回す
+const loaded = async () => {
+  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0))
+}
+
 const SNAPSHOT = {
   session: 'shogun',
   dir: '/state/rex-shogun/shogun',
@@ -81,6 +86,7 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy -n 3' })
+  await loaded()
   expect(runs[0]).toEqual(['shogun-status', '-s', 'shogun', '--json'])
 
   for (const surface of ['terminal', 'desktop'] as const) {
@@ -113,6 +119,7 @@ test('将軍からの依頼は一件だけ開き、見出しを押すと開け�
   on('tool.call', () => ({ result: {} }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }))
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /将軍からの依頼 2 件/ })).toBeDefined()
@@ -137,6 +144,7 @@ test('進行中の陣は一つだけ開き、見出しを押すと開け閉め�
   on('tool.call', () => ({ result: {} }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ ...SNAPSHOT, dashboard }), stderr: '' } }))
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeDefined()
@@ -168,6 +176,7 @@ test('一番上の入力欄から、将軍へ新しい依頼を送れる', async
     return { value: { exitCode: 0, stdout: isStatus ? JSON.stringify(SNAPSHOT) : 'sent: tono -> shogun', stderr: '' } }
   })
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.input({ key: 'order', text: '   ' })
@@ -242,6 +251,7 @@ test('押した判断はすぐ消え、伝えられなければ戻る', async ($
     return { value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }
   })
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
 
   fail = true
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -331,6 +341,7 @@ test('ペインで答えた内容は、次のプロンプトに添えてこの�
     value: { exitCode: 0, stdout: e.argv[0]?.endsWith('shogun-status') ? JSON.stringify(SNAPSHOT) : '', stderr: '' },
   }))
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: '20261218T100000-1-2' })
   await ui.unmount()
@@ -351,6 +362,7 @@ test('-s を付けた出陣はその隊列を見る', async ($, on) => {
   })
 
   await $.tool.call({ tool: 'Bash', command: 'cd /work && shogun-deploy -n 2 -s ikusa -- --model opus' })
+  await loaded()
   expect(runs[0]?.slice(1)).toEqual(['-s', 'ikusa', '--json'])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -398,6 +410,7 @@ test('依頼と戦況板のコマンドは押すとクリップボードに写�
   on('tool.call', () => ({ result: {} }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(snap), stderr: '' } }))
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: '20261218T100100-2-copy-0' })

@@ -201,7 +201,20 @@ async function toggleOrder($: EngineInterface, name: string, isOpen: boolean) {
   await update($, expandedOrder, () => (isOpen ? '' : name))
 }
 
+// 読み込み中に次の周期が来ても重ねて走らせない（遅い回が積み重なってペインが止まるのを防ぐ）
+let refreshing = false
+
 async function refresh($: EngineInterface) {
+  if (refreshing) return
+  refreshing = true
+  try {
+    await load($)
+  } finally {
+    refreshing = false
+  }
+}
+
+async function load($: EngineInterface) {
   const target = await read($, session)
   if (!target) return
   const ran = await $.process.run([`${$.plugin.root}/bin/shogun-status`, '-s', target, '--json'], {
@@ -225,7 +238,8 @@ async function show($: EngineInterface, target: string) {
   await update($, snapshot, () => null)
   await update($, error, () => null)
   await $.ui.open({ id: PANE, title: `戦況 ${target} (beta)` })
-  await refresh($)
+  // 読み込みは待たない。ペインは先に開き、読めたところで描き直す
+  void refresh($)
 }
 
 // pick は選択肢の番号、または殿が書いた一言。

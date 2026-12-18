@@ -16,6 +16,17 @@ if [[ -n "${SHOGUN_SESSION:-}" ]] && command -v jq >/dev/null; then
 fi
 
 INPUT="$(cat)"
+
+# 実際に動いているモデルを会話記録の最後の返事から拾い、戦況に出せるよう残す（/model で替えても追える）
+if command -v jq >/dev/null; then
+  transcript="$(jq -r '.transcript_path // empty' <<<"$INPUT" 2>/dev/null || true)"
+  if [[ -n "$transcript" && -f "$transcript" ]]; then
+    model="$(tail -n 200 "$transcript" | jq -r 'select(.type == "assistant") | .message.model // empty' 2>/dev/null |
+      grep -v '^<synthetic>$' | tail -n 1 || true)"
+    [[ -z "$model" ]] || { mkdir -p "$SHOGUN_DIR/model" && printf '%s\n' "$model" > "$SHOGUN_DIR/model/$SHOGUN_AGENT"; } || true
+  fi
+fi
+
 MARK="$SHOGUN_DIR/inbox/.stop-$SHOGUN_AGENT"
 
 shopt -s nullglob

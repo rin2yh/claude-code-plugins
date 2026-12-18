@@ -54,19 +54,30 @@ model_of() {
   awk -F'\t' -v a="$1" -v f="$2" '$1 == a { print $f; found = 1 } END { if (!found) print "-" }' "$DIR/models" 2>/dev/null || echo "-"
 }
 
+# 実際に動いているモデル（フックが $DIR/model/<agent> に残す）。まだなければ出陣時に指定したモデル
+running_model() {
+  local m=""
+  [[ -f "$DIR/model/$1" ]] && m="$(head -n 1 "$DIR/model/$1")"
+  m="${m#claude-}"
+  if [[ -n "$m" ]]; then echo "$m"; else model_of "$1" 2; fi
+}
+
 shopt -s nullglob
 
-# 直近の書状。ファイル名が送った時刻で始まるので、名前の逆順で新しい順になる
+# 直近の書状。ファイル名が送った時刻で始まるので、名前の逆順で新しい順になる。
+# 書状は溜まり続けるので、先に新しい 8 通へ絞ってから中身を読む
 recent_letters() {
-  local f to rest
+  local f to rest name
   for f in "$DIR/inbox"/*/*.md "$DIR/inbox"/*/read/*.md; do
+    printf '%s\t%s\n' "${f##*/}" "$f"
+  done | sort -r | head -n 8 | while IFS=$'\t' read -r name f; do
     rest="${f#"$DIR/inbox/"}"
     to="${rest%%/*}"
-    printf '%s\t%s\t%s\t%s\t%s\n' "${f##*/}" "$to" \
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$to" \
       "$(awk -F': ' 'NR == 1 { print $2; exit }' "$f")" \
       "$(awk 'NR > 3 && NF { print; exit }' "$f")" \
       "$([[ "$rest" == */read/* ]] && echo false || echo true)"
-  done | sort -r | head -n 8
+  done
 }
 
 # 殿の判断を待っている事柄。古い順
@@ -83,7 +94,7 @@ if [[ "$JSON" -eq 1 ]]; then
     if [[ -n "$block" ]]; then state=up; else state=down; fi
     IFS=$'\t' read -r activity activity_msg < <(activity_of "$block")
     jq -n --arg agent "$a" --arg state "$state" --argjson unread "${#unread[@]}" \
-      --arg model "$(model_of "$a" 2)" --arg max_bloom "$(model_of "$a" 3)" \
+      --arg model "$(running_model "$a")" --arg max_bloom "$(model_of "$a" 3)" \
       --arg activity "$activity" --arg activity_msg "$activity_msg" \
       '{agent: $agent, state: $state, unread: $unread, model: $model, max_bloom: $max_bloom,
         activity: $activity, activity_msg: $activity_msg}'
@@ -107,7 +118,7 @@ for a in "${agents[@]}"; do
   if [[ -n "$block" ]]; then state=up; else state=down; fi
   IFS=$'\t' read -r activity activity_msg < <(activity_of "$block")
   printf '%-10s %-6s %-8s %-6d %-24s %-9s %s\n' "$a" "$state" "$activity" "${#unread[@]}" \
-    "$(model_of "$a" 2)" "$(model_of "$a" 3)" "$activity_msg"
+    "$(running_model "$a")" "$(model_of "$a" 3)" "$activity_msg"
 done
 echo
 echo "dashboard: $DIR/dashboard.md"
