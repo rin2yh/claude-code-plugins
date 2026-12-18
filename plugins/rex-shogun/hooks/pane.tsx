@@ -36,8 +36,18 @@ const cells = (line: string): string[] =>
 
 const SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/
 
+// 片付いた行は数だけ出す。状態・判定の列がこの値の行
+const SETTLED: Record<string, string> = { 状態: '完了', 判定: '合格' }
+const NOTE_MAX = 60
+
+const clip = (text: string): string => {
+  const chars = [...text]
+  return chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('')}…` : text
+}
+
 // 戦況板の表は狭いペインで崩れるので、一行一項目の箇条書きに直す。
-// 先頭の列を太字に、最後の列（メモ・指摘）はコロンの後ろに置く
+// 先頭の列を太字に、最後の列（メモ・指摘）は短く切ってコロンの後ろに置く。
+// 完了・合格の行は省き、何件あったかだけ書く
 export const tablesToLists = (markdown: string): string => {
   const lines = markdown.split('\n')
   const out: string[] = []
@@ -47,12 +57,22 @@ export const tablesToLists = (markdown: string): string => {
       out.push(line)
       continue
     }
+    const header = cells(line)
+    const col = header.findIndex(h => h in SETTLED)
+    const settledValue = col >= 0 ? SETTLED[header[col] ?? ''] : undefined
+    let settled = 0
     for (i += 2; i < lines.length && (lines[i] ?? '').trim().startsWith('|'); i++) {
-      const [head, ...rest] = cells(lines[i] ?? '')
+      const row = cells(lines[i] ?? '')
+      if (settledValue && row[col] === settledValue) {
+        settled++
+        continue
+      }
+      const [head, ...rest] = row
       const note = rest.length > 1 ? (rest.pop() ?? '') : ''
       const middle = rest.filter(c => c !== '').join(' · ')
-      out.push(`- **${head || '-'}**${middle ? ` ${middle}` : ''}${note ? `: ${note}` : ''}`)
+      out.push(`- **${head || '-'}**${middle ? ` ${middle}` : ''}${note ? `: ${clip(note)}` : ''}`)
     }
+    if (settled > 0) out.push(`- ほか${settledValue} ${settled} 件`)
     i--
   }
   return out.join('\n')
