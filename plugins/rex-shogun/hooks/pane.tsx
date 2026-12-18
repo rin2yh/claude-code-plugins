@@ -17,6 +17,7 @@ const snapshot = atom({ plugin: 'rex-shogun', key: 'snapshot' } as const, null, 
 const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
 const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
+const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -152,6 +153,17 @@ export const activityLabel = (activity: string | undefined): { text: string; col
   }
 }
 
+// 判断・依頼は一度に一件だけ開く。null なら先頭を開き、'' なら全部畳む。
+// 開いていた件が片付いて消えたら、先頭を開く
+export const openDecision = (ids: string[], chosen: string | null): string | null => {
+  if (chosen === '') return null
+  return chosen !== null && ids.includes(chosen) ? chosen : (ids[0] ?? null)
+}
+
+async function toggle($: EngineInterface, id: string, isOpen: boolean) {
+  await update($, expanded, () => (isOpen ? '' : id))
+}
+
 async function refresh($: EngineInterface) {
   const target = await read($, session)
   if (!target) return
@@ -269,6 +281,10 @@ export const register: Register = on => {
     const hidden = await read($, answering)
     const board = splitOrders(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
+    const opened = openDecision(
+      decisions.map(d => d.id),
+      await read($, expanded),
+    )
     // shogun-ask を通さず確認ダイアログで止まっている者。押しても答えられないので、場所だけ知らせる
     const blocked = snap?.agents.filter(a => a.state === 'up' && a.activity === 'blocked') ?? []
 
@@ -278,7 +294,7 @@ export const register: Register = on => {
         {!snap && !failed && <Text dimColor>{target ?? '-'} の戦況を読んでいる…</Text>}
         {snap && (
           <Box flexDirection="column">
-            <Text bold>判断・依頼</Text>
+            <Text bold>{`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`}</Text>
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
@@ -293,29 +309,41 @@ export const register: Register = on => {
                 )}
               </Box>
             ))}
-            {decisions.map(d => (
-              <Box flexDirection="column" marginBottom={1}>
-                <Text>
-                  <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
-                    {d.kind === 'request' ? '【依頼】' : '【判断】'}
-                  </Text>
-                  {d.question} <Text dimColor>（{d.from}）</Text>
-                </Text>
-                <Box flexDirection="row" flexWrap="wrap" gap={1}>
-                  {d.options.map((o, i) => (
-                    <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d, i + 1)}>
-                      {`${i + 1}. ${o}`}
+            {decisions.map(d => {
+              const isOpen = d.id === opened
+              return (
+                <Box flexDirection="column" marginBottom={isOpen ? 1 : 0}>
+                  <Box flexDirection="row" gap={1}>
+                    <Button key={`${d.id}-toggle`} onPress={() => toggle($, d.id, isOpen)}>
+                      {isOpen ? '▾' : '▸'}
                     </Button>
-                  ))}
+                    <Text wrap={isOpen ? 'wrap' : 'truncate-end'}>
+                      <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
+                        {d.kind === 'request' ? '【依頼】' : '【判断】'}
+                      </Text>
+                      {d.question} <Text dimColor>（{d.from}）</Text>
+                    </Text>
+                  </Box>
+                  {isOpen && (
+                    <Box flexDirection="column">
+                      <Box flexDirection="row" flexWrap="wrap" gap={1}>
+                        {d.options.map((o, i) => (
+                          <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d, i + 1)}>
+                            {`${i + 1}. ${o}`}
+                          </Button>
+                        ))}
+                      </Box>
+                      <Input
+                        key={`${d.id}-text`}
+                        placeholder="一言で返す（Enter で送る）"
+                        submitLabel="送る"
+                        onSubmit={v => answer($, snap.session, d, v)}
+                      />
+                    </Box>
+                  )}
                 </Box>
-                <Input
-                  key={`${d.id}-text`}
-                  placeholder="一言で返す（Enter で送る）"
-                  submitLabel="送る"
-                  onSubmit={v => answer($, snap.session, d, v)}
-                />
-              </Box>
-            ))}
+              )
+            })}
 
             <Text bold>顔ぶれ</Text>
             {snap.agents.map(a => {

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { splitOrders, tablesToLists } from './pane'
+import { openDecision, splitOrders, tablesToLists } from './pane'
 
 const SNAPSHOT = {
   session: 'shogun',
@@ -99,11 +99,42 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
   await ui.press({ key: '20261218T100000-1-2' })
   expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '2'])
   expect(await ui.find({ type: 'Text', text: /【依頼】wrangler login してほしい/ })).toBeDefined()
+  await ui.press({ key: '20261218T100100-2-toggle' })
   await ui.press({ key: '20261218T100100-2-1' })
   expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100100-2', '1'])
+  await ui.press({ key: '20261218T100000-1-toggle' })
   await ui.input({ key: '20261218T100000-1-text', text: '今日は残す' })
   expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '--text', '今日は残す'])
   await ui.unmount()
+})
+
+test('判断・依頼は一件だけ開き、見出しを押すと開け閉めできる', async ($, on) => {
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /判断・依頼 2 件/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: '20261218T100000-1-1' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: '20261218T100100-2-1' })).toBeUndefined()
+
+  await ui.press({ key: '20261218T100100-2-toggle' })
+  expect(await ui.find({ type: 'Button', key: '20261218T100000-1-1' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: '20261218T100100-2-1' })).toBeDefined()
+
+  await ui.press({ key: '20261218T100100-2-toggle' })
+  expect(await ui.find({ type: 'Button', key: '20261218T100000-1-1' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: '20261218T100100-2-1' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('開く件が消えたら先頭を開き、全部畳んだらそのままにする', () => {
+  expect(openDecision(['a', 'b'], null)).toBe('a')
+  expect(openDecision(['a', 'b'], 'b')).toBe('b')
+  expect(openDecision(['a'], 'b')).toBe('a')
+  expect(openDecision(['a', 'b'], '')).toBeNull()
+  expect(openDecision([], null)).toBeNull()
 })
 
 test('戦況板の表は箇条書きに直し、ほかはそのまま残す', () => {

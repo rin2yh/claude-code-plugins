@@ -48,6 +48,8 @@ declare module 'claude-code' {
       answering: string[]
       /** 戦況ペインから将軍へ伝えたが、このセッションの Claude にはまだ知らせていない答え */
       told: string[]
+      /** 戦況ペインで開いている判断・依頼の ID。null は先頭を開く、'' は全部畳む */
+      expanded: string | null
     }
   }
 }
