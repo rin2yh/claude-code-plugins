@@ -16,6 +16,15 @@ const SNAPSHOT = {
       activity: 'working',
       activity_msg: '下命を分ける',
     },
+    {
+      agent: 'gunshi',
+      state: 'up',
+      unread: 0,
+      model: 'opus',
+      max_bloom: '-',
+      activity: 'blocked',
+      activity_msg: 'answer: 策を選ぶ (A · B)',
+    },
     { agent: 'ashigaru1', state: 'down', unread: 2, model: 'haiku', max_bloom: '3' },
   ],
   dashboard: '# 戦況\n\n- 調査中\n',
@@ -72,6 +81,8 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
     expect((await ui.find({ type: 'Text', text: /^● shogun/ }))?.text).toContain('待機 未読0')
     expect((await ui.find({ type: 'Text', text: /^● karo/ }))?.text).toContain('作業中 未読0')
     expect(await ui.find({ type: 'Text', text: '下命を分ける' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /gunshi が自分のペインで止まっている/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'answer: 策を選ぶ (A · B)' })).toBeDefined()
     await ui.unmount()
   }
 

@@ -175,6 +175,8 @@ export const register: Register = on => {
     const target = await read($, session)
     const snap = await read($, snapshot)
     const failed = await read($, error)
+    // shogun-ask を通さず確認ダイアログで止まっている者。押しても答えられないので、場所だけ知らせる
+    const blocked = snap?.agents.filter(a => a.state === 'up' && a.activity === 'blocked') ?? []
 
     return (
       <Box flexDirection="column">
@@ -183,7 +185,20 @@ export const register: Register = on => {
         {snap && (
           <Box flexDirection="column">
             <Text bold>判断待ち</Text>
-            {snap.decisions.length === 0 && <Text dimColor>なし</Text>}
+            {snap.decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
+            {blocked.map(a => (
+              <Box flexDirection="column" marginBottom={1}>
+                <Text>
+                  <Text color="magenta">{`${a.agent} が自分のペインで止まっている`}</Text>
+                  <Text dimColor>（そのペインで答える）</Text>
+                </Text>
+                {a.activity_msg && (
+                  <Box paddingLeft={2}>
+                    <Text>{a.activity_msg}</Text>
+                  </Box>
+                )}
+              </Box>
+            ))}
             {snap.decisions.map(d => (
               <Box flexDirection="column" marginBottom={1}>
                 <Text>
