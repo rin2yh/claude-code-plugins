@@ -330,11 +330,12 @@ export const register: Register = on => {
           <Box flexDirection="column">
             {/* 殿から将軍へ送る新しい依頼。将軍からの依頼と混ざらないよう、節を分けて一番上に置く */}
             {heading('新しい依頼', true)}
-            <Box borderStyle="round" borderColor="cyan" paddingX={1}>
+            {/* Input の label は後ろに「:」が付くので、› は Text で前に置く */}
+            <Box borderStyle="round" borderColor="cyan" paddingX={1} flexDirection="row" gap={1}>
+              <Text color="cyan">›</Text>
               <Input
                 key="order"
                 value=""
-                label="› "
                 placeholder={sendingOrder ? '送っている…' : '将軍に伝えることを書き、Enter で送る'}
                 submitLabel="送る"
                 onSubmit={v => order($, snap.session, v)}
