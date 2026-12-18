@@ -147,3 +147,10 @@ claude plugin validate .
 claude plugin test .
 claude plugin validate ../..
 ```
+
+hooks/*.tsx と types/*.d.ts の lint と format は、リポジトリのルートで [mise](https://mise.jdx.dev/) から Biome を使います（設定は `mise.toml` と `biome.json`）。
+
+```
+mise run lint     # 検査だけ（biome check）
+mise run format   # 整形と安全な修正（biome check --write）
+```

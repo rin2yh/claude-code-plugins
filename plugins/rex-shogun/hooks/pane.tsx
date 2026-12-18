@@ -1,5 +1,5 @@
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 
 import type { Decision, Snapshot } from '../types'
 
@@ -108,7 +108,10 @@ const splitTop = (text: string, sep: RegExp): string[] => {
 // (1) (2) と番号が振ってあれば番号で分ける
 const parseOrder = (name: string, body: string): Order => {
   const [first = '', ...notes] = splitTop(body, /[。]/)
-  const numbered = first.split(/\s*[(（]\d+[)）]\s*/).map(x => x.trim()).filter(x => x !== '')
+  const numbered = first
+    .split(/\s*[(（]\d+[)）]\s*/)
+    .map(x => x.trim())
+    .filter(x => x !== '')
   const items = /[(（]1[)）]/.test(first) ? numbered : splitTop(first, /[、]/)
   return { name: name.replace(/・?完了$/, ''), done: /完了/.test(name), items, notes }
 }
@@ -191,7 +194,10 @@ async function answer($: EngineInterface, target: string, d: Decision, pick: num
     $.ui.toast(`下知を伝えた: ${said}`)
     const chosen = typeof pick === 'number' ? (d.options[pick - 1] ?? String(pick)) : pick
     const kind = d.kind === 'request' ? '依頼' : '判断'
-    await update($, told, xs => [...xs, `${kind}「${d.question}」に「${chosen}」と答えた（${d.from} へ書状で伝え済み）`])
+    await update($, told, xs => [
+      ...xs,
+      `${kind}「${d.question}」に「${chosen}」と答えた（${d.from} へ書状で伝え済み）`,
+    ])
     // 答えた記録が載った戦況を読んでから外す。先に外すと古い戦況で一瞬戻る
     await refresh($)
     await done()
@@ -226,7 +232,7 @@ export const register: Register = on => {
     if (!LABEL.test(target)) return { text: `隊列の名前は [a-z0-9][a-z0-9-]* で: ${target}` }
     await show($, target)
     return { text: `戦況ペインを開いた: ${target}` }
-  }).catch(($, e, next) => next(e))
+  }).catch((_$, e, next) => next(e))
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
@@ -235,7 +241,7 @@ export const register: Register = on => {
       await show($, target)
     }
     return ran
-  }).catch(($, e, next) => next(e))
+  }).catch((_$, e, next) => next(e))
 
   // 戦況ペインで答えたことを、このセッションの Claude にも知らせる。
   // 知らせないと、殿が答え済みの事柄を「将軍に伝えましょうか」と聞き返してくる
@@ -248,12 +254,12 @@ export const register: Register = on => {
       ...pending.map(x => `- ${x}`),
     ].join('\n')
     return next({ ...e, context: [...(e.context ?? []), note] })
-  }).catch(($, e, next) => next(e))
+  }).catch((_$, e, next) => next(e))
 
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE) await update($, session, () => null)
     return next(e)
-  }).catch(($, e, next) => next(e))
+  }).catch((_$, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
@@ -290,7 +296,9 @@ export const register: Register = on => {
             {decisions.map(d => (
               <Box flexDirection="column" marginBottom={1}>
                 <Text>
-                  <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>{d.kind === 'request' ? '【依頼】' : '【判断】'}</Text>
+                  <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
+                    {d.kind === 'request' ? '【依頼】' : '【判断】'}
+                  </Text>
                   {d.question} <Text dimColor>（{d.from}）</Text>
                 </Text>
                 <Box flexDirection="row" flexWrap="wrap" gap={1}>

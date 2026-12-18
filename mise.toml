@@ -1,0 +1,13 @@
+[settings]
+minimum_release_age = "7d"
+
+[tools]
+"npm:@biomejs/biome" = "2.6.10"
+
+[tasks.lint]
+description = "rex-shogun の hooks と types を Biome で検査する"
+run = "biome check"
+
+[tasks.format]
+description = "rex-shogun の hooks と types を Biome で整形し、安全な修正を当てる"
+run = "biome check --write"
