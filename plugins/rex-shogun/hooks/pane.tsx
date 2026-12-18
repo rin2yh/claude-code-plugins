@@ -2,6 +2,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
 import type { Decision, Snapshot } from '../types'
+import { registerReset } from './reset'
 
 // 殿のセッションに置く戦況ペイン。shogun-status --json を 5 秒ごとに読み、
 // 判断待ちの事柄は押すだけで shogun-answer に渡す。
@@ -238,6 +239,8 @@ async function order($: EngineInterface, target: string, text: string) {
 }
 
 export const register: Register = on => {
+  registerReset(on)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,

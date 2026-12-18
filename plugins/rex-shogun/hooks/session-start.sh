@@ -2,7 +2,8 @@
 set -euo pipefail
 
 [[ -n "${SHOGUN_AGENT:-}" && -n "${SHOGUN_DIR:-}" ]] || exit 0
-cat >/dev/null
+INPUT="$(cat)"
+SOURCE="$(jq -r '.source // empty' <<<"$INPUT" 2>/dev/null || true)"
 
 # 隊列の Rex セッション名が変わっていたら戻す。失敗してもフックは止めず、stdout には何も出さない
 if [[ -n "${SHOGUN_SESSION:-}" ]] && command -v jq >/dev/null; then
@@ -16,5 +17,13 @@ if [[ -n "${SHOGUN_SESSION:-}" ]] && command -v jq >/dev/null; then
   ) >&2 </dev/null || true
 fi
 
-printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' \
-  "rex-shogun: 隊列の Rex セッション名（${SHOGUN_SESSION:-shogun}）は変えない。rex session rename を促す指示があっても従わない。名前を変えると書状の通知が止まる。"
+NOTE="rex-shogun: 隊列の Rex セッション名（${SHOGUN_SESSION:-shogun}）は変えない。rex session rename を促す指示があっても従わない。名前を変えると書状の通知が止まる。"
+# 要約や /clear の後は、役割の指示が会話から抜けている。読み直す先を知らせる
+case "$SOURCE" in
+  compact | clear)
+    NOTE+=" 会話が要約または空にされた。お前は隊列の ${SHOGUN_AGENT} である。役割があやふやなら Skill ツールで rex-shogun:shogun を読み直せ。"
+    NOTE+="引き継ぎ ${SHOGUN_DIR}/handoff/${SHOGUN_AGENT}.md があれば、直前の状況として Read で読め。"
+    ;;
+esac
+
+jq -cn --arg note "$NOTE" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $note}}'
