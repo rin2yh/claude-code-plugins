@@ -329,11 +329,13 @@ export const register: Register = on => {
         {snap && (
           <Box flexDirection="column">
             {heading(`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`, true)}
-            <Box marginBottom={1}>
+            {/* 地の文に紛れないよう、枠で囲んでラベルを付ける */}
+            <Box borderStyle="round" borderColor="cyan" paddingX={1} marginBottom={1}>
               <Input
                 key="order"
                 value=""
-                placeholder={sendingOrder ? '送っている…' : '将軍への新しい依頼（Enter で送る）'}
+                label="新しい依頼 › "
+                placeholder={sendingOrder ? '送っている…' : '将軍に伝えることを書き、Enter で送る'}
                 submitLabel="送る"
                 onSubmit={v => order($, snap.session, v)}
               />
