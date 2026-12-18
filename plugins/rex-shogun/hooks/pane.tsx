@@ -18,6 +18,7 @@ const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
 const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
+const ordering = atom({ plugin: 'rex-shogun', key: 'ordering' } as const, false)
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -220,6 +221,22 @@ async function answer($: EngineInterface, target: string, d: Decision, pick: num
   }
 }
 
+// 殿の新しい依頼を shogun-order で将軍へ送る。送っている間は二度押しさせない
+async function order($: EngineInterface, target: string, text: string) {
+  if (!text.trim() || (await read($, ordering))) return
+  await update($, ordering, () => true)
+  const ran = await $.process.run([`${$.plugin.root}/bin/shogun-order`, '-s', target, '--', text])
+  const said = (ran.stdout + ran.stderr).trim()
+  if (ran.exitCode === 0) {
+    $.ui.toast(`依頼を伝えた: ${said}`)
+    await update($, told, xs => [...xs, `新しい依頼「${text.trim()}」を送った（shogun へ書状で伝え済み）`])
+  } else {
+    $.ui.toast(`伝えられなかった: ${said}`)
+  }
+  await update($, ordering, () => false)
+  await refresh($)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -262,7 +279,7 @@ export const register: Register = on => {
     if (pending.length === 0) return next(e)
     await update($, told, () => [])
     const note = [
-      '[rex-shogun] 殿が戦況ペインから次のとおり答え、将軍へ書状で伝え済み。改めて伝える必要はない。',
+      '[rex-shogun] 殿が戦況ペインから次のとおり答え・依頼し、将軍へ書状で伝え済み。改めて伝える必要はない。',
       ...pending.map(x => `- ${x}`),
     ].join('\n')
     return next({ ...e, context: [...(e.context ?? []), note] })
@@ -295,6 +312,7 @@ export const register: Register = on => {
     const snap = await read($, snapshot)
     const failed = await read($, error)
     const hidden = await read($, answering)
+    const sendingOrder = await read($, ordering)
     const board = splitOrders(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
@@ -311,6 +329,15 @@ export const register: Register = on => {
         {snap && (
           <Box flexDirection="column">
             {heading(`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`, true)}
+            <Box marginBottom={1}>
+              <Input
+                key="order"
+                value=""
+                placeholder={sendingOrder ? '送っている…' : '将軍への新しい依頼（Enter で送る）'}
+                submitLabel="送る"
+                onSubmit={v => order($, snap.session, v)}
+              />
+            </Box>
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>

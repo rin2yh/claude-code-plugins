@@ -129,6 +129,34 @@ test('判断・依頼は一件だけ開き、見出しを押すと開け閉め�
   await ui.unmount()
 })
 
+test('判断・依頼の上の入力欄から、将軍へ新しい依頼を送れる', async ($, on) => {
+  const runs: string[][] = []
+  const seen: (readonly string[] | undefined)[] = []
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('tool.call', () => ({ result: {} }))
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context)
+    return { text: e.text }
+  })
+  on('process.run', (_, e) => {
+    runs.push(e.argv.map(a => a.replace(/^.*\/bin\//, '')))
+    const isStatus = e.argv[0]?.endsWith('shogun-status')
+    return { value: { exitCode: 0, stdout: isStatus ? JSON.stringify(SNAPSHOT) : 'sent: tono -> shogun', stderr: '' } }
+  })
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.input({ key: 'order', text: '   ' })
+  expect(runs.some(r => r[0] === 'shogun-order')).toBe(false)
+  await ui.input({ key: 'order', text: 'README を英訳して' })
+  expect(runs).toContainEqual(['shogun-order', '-s', 'shogun', '--', 'README を英訳して'])
+  await ui.unmount()
+
+  await $.prompt.submit({ text: '進み具合は？' })
+  expect(seen[0]?.join('\n')).toContain('新しい依頼「README を英訳して」を送った')
+})
+
 test('開く件が消えたら先頭を開き、全部畳んだらそのままにする', () => {
   expect(openDecision(['a', 'b'], null)).toBe('a')
   expect(openDecision(['a', 'b'], 'b')).toBe('b')

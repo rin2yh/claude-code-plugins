@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
+# 殿から将軍へ新しい依頼を書状で送る。戦況ペインの入力欄から呼ばれる
+
+usage() {
+  echo "usage: shogun-order [-s SESSION] <words...>   (words are read from stdin when omitted)" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) usage; exit 2 ;;
+    *) break ;;
+  esac
+done
+if [[ $# -gt 0 ]]; then
+  TEXT="$*"
+else
+  TEXT="$(cat)"
+fi
+[[ -n "${TEXT//[[:space:]]/}" ]] || { usage; exit 2; }
+
+check_session_label "$SESSION"
+DIR="$STATE_ROOT/$SESSION"
+[[ -d "$DIR" ]] || { echo "shogun-order: no state for session '$SESSION'" >&2; exit 1; }
+
+BODY="$(printf '殿からの新しい依頼\n%s' "$TEXT")"
+SHOGUN_AGENT=tono SHOGUN_SESSION="$SESSION" SHOGUN_DIR="$DIR" "${BASH_SOURCE[0]%/*}/shogun-send" shogun "$BODY"
