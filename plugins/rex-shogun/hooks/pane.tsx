@@ -275,6 +275,16 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
+    // 節の見出しは罫線に載せて区切る。線はペインの幅まで引き、はみ出しは切る
+    const heading = (title: string, first = false) => (
+      <Box marginTop={first ? 0 : 1}>
+        <Text wrap="truncate-end">
+          <Text dimColor>{'── '}</Text>
+          <Text bold>{title}</Text>
+          <Text dimColor>{` ${'─'.repeat(e.props.bodyColumns)}`}</Text>
+        </Text>
+      </Box>
+    )
     const target = await read($, session)
     const snap = await read($, snapshot)
     const failed = await read($, error)
@@ -294,7 +304,7 @@ export const register: Register = on => {
         {!snap && !failed && <Text dimColor>{target ?? '-'} の戦況を読んでいる…</Text>}
         {snap && (
           <Box flexDirection="column">
-            <Text bold>{`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`}</Text>
+            {heading(`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`, true)}
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
@@ -345,7 +355,7 @@ export const register: Register = on => {
               )
             })}
 
-            <Text bold>顔ぶれ</Text>
+            {heading('顔ぶれ')}
             {snap.agents.map(a => {
               const act = a.state === 'up' ? activityLabel(a.activity) : null
               return (
@@ -373,7 +383,7 @@ export const register: Register = on => {
               )
             })}
 
-            <Text bold>戦況板</Text>
+            {heading('戦況板')}
             <Box overflowY="scroll" flexDirection="column">
               {board.orders && (
                 <Box flexDirection="column" marginBottom={1}>
