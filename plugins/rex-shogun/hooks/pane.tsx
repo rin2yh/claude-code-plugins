@@ -381,12 +381,21 @@ export const register: Register = on => {
                           </Button>
                         ))}
                       </Box>
-                      <Input
-                        key={`${d.id}-text`}
-                        placeholder="一言で返す（Enter で送る）"
-                        submitLabel="送る"
-                        onSubmit={v => answer($, snap.session, d, v)}
-                      />
+                      <Box
+                        borderStyle="round"
+                        borderColor={d.kind === 'request' ? 'cyan' : 'yellow'}
+                        paddingX={1}
+                        flexDirection="row"
+                        gap={1}
+                      >
+                        <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>›</Text>
+                        <Input
+                          key={`${d.id}-text`}
+                          placeholder="一言で返す（Enter で送る）"
+                          submitLabel="送る"
+                          onSubmit={v => answer($, snap.session, d, v)}
+                        />
+                      </Box>
                     </Box>
                   )}
                 </Box>
