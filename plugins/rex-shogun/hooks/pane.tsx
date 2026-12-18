@@ -154,7 +154,7 @@ export const activityLabel = (activity: string | undefined): { text: string; col
   }
 }
 
-// 判断・依頼は一度に一件だけ開く。null なら先頭を開き、'' なら全部畳む。
+// 将軍からの判断・依頼は一度に一件だけ開く。null なら先頭を開き、'' なら全部畳む。
 // 開いていた件が片付いて消えたら、先頭を開く
 export const openDecision = (ids: string[], chosen: string | null): string | null => {
   if (chosen === '') return null
@@ -328,18 +328,20 @@ export const register: Register = on => {
         {!snap && !failed && <Text dimColor>{target ?? '-'} の戦況を読んでいる…</Text>}
         {snap && (
           <Box flexDirection="column">
-            {heading(`判断・依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`, true)}
-            {/* 地の文に紛れないよう、枠で囲んでラベルを付ける */}
-            <Box borderStyle="round" borderColor="cyan" paddingX={1} marginBottom={1}>
+            {/* 殿から将軍へ送る新しい依頼。将軍からの依頼と混ざらないよう、節を分けて一番上に置く */}
+            {heading('新しい依頼', true)}
+            <Box borderStyle="round" borderColor="cyan" paddingX={1}>
               <Input
                 key="order"
                 value=""
-                label="新しい依頼 › "
+                label="› "
                 placeholder={sendingOrder ? '送っている…' : '将軍に伝えることを書き、Enter で送る'}
                 submitLabel="送る"
                 onSubmit={v => order($, snap.session, v)}
               />
             </Box>
+
+            {heading(`将軍からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>

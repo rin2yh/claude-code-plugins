@@ -108,14 +108,14 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
   await ui.unmount()
 })
 
-test('判断・依頼は一件だけ開き、見出しを押すと開け閉めできる', async ($, on) => {
+test('将軍からの依頼は一件だけ開き、見出しを押すと開け閉めできる', async ($, on) => {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({ result: {} }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }))
   await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /判断・依頼 2 件/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /将軍からの依頼 2 件/ })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: '20261218T100000-1-1' })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: '20261218T100100-2-1' })).toBeUndefined()
 
@@ -129,7 +129,7 @@ test('判断・依頼は一件だけ開き、見出しを押すと開け閉め�
   await ui.unmount()
 })
 
-test('判断・依頼の上の入力欄から、将軍へ新しい依頼を送れる', async ($, on) => {
+test('一番上の入力欄から、将軍へ新しい依頼を送れる', async ($, on) => {
   const runs: string[][] = []
   const seen: (readonly string[] | undefined)[] = []
   on('ui.open', () => ({ value: { isPlaced: true } }))
