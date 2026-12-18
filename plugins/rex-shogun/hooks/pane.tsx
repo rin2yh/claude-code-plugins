@@ -26,6 +26,38 @@ export const deployedSession = (command: string): string | null => {
   return s?.[1] ?? 'shogun'
 }
 
+const cells = (line: string): string[] =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map(c => c.trim())
+
+const SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/
+
+// 戦況板の表は狭いペインで崩れるので、一行一項目の箇条書きに直す。
+// 先頭の列を太字に、最後の列（メモ・指摘）はコロンの後ろに置く
+export const tablesToLists = (markdown: string): string => {
+  const lines = markdown.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    if (!line.trim().startsWith('|') || !SEPARATOR.test(lines[i + 1] ?? '')) {
+      out.push(line)
+      continue
+    }
+    for (i += 2; i < lines.length && (lines[i] ?? '').trim().startsWith('|'); i++) {
+      const [head, ...rest] = cells(lines[i] ?? '')
+      const note = rest.length > 1 ? (rest.pop() ?? '') : ''
+      const middle = rest.filter(c => c !== '').join(' · ')
+      out.push(`- **${head || '-'}**${middle ? ` ${middle}` : ''}${note ? `: ${note}` : ''}`)
+    }
+    i--
+  }
+  return out.join('\n')
+}
+
 async function refresh($: EngineInterface) {
   const target = await read($, session)
   if (!target) return
@@ -149,7 +181,7 @@ export const register: Register = on => {
 
             <Text bold>戦況板</Text>
             <Box overflowY="scroll" flexDirection="column">
-              <Markdown text={snap.dashboard} />
+              <Markdown text={tablesToLists(snap.dashboard)} />
             </Box>
           </Box>
         )}
