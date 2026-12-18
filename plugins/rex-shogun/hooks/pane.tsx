@@ -456,7 +456,7 @@ export const register: Register = on => {
                       {q.body.length > 0 && (
                         <Box flexDirection="column" paddingLeft={2}>
                           {q.body.map(line => (
-                            <Text wrap="truncate-end">{line === '' ? ' ' : line}</Text>
+                            <Text wrap="wrap">{line === '' ? ' ' : line}</Text>
                           ))}
                           {q.hidden > 0 && <Text dimColor>{`…ほか ${q.hidden} 行（${d.from} のペインで見る）`}</Text>}
                         </Box>
