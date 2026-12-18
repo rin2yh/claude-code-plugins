@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: shogun-ask <question> <option> <option> [option...]   (2-9 options)" >&2
+}
+
+[[ $# -ge 3 && $# -le 10 ]] || { usage; exit 2; }
+: "${SHOGUN_AGENT:?shogun-ask: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
+: "${SHOGUN_DIR:?shogun-ask: SHOGUN_DIR is not set}"
+[[ "$SHOGUN_AGENT" == shogun ]] || { echo "shogun-ask: only shogun may ask the lord" >&2; exit 2; }
+command -v jq >/dev/null || { echo "shogun-ask: jq not found" >&2; exit 1; }
+
+QUESTION="$1"
+shift
+mkdir -p "$SHOGUN_DIR/decisions"
+ID="$(date +%Y%m%dT%H%M%S)-$$"
+TMP="$SHOGUN_DIR/decisions/.$ID.json"
+jq -n --arg id "$ID" --arg from "$SHOGUN_AGENT" --arg at "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
+  --arg question "$QUESTION" '{id: $id, from: $from, at: $at, question: $question, options: $ARGS.positional, answer: null}' \
+  --args "$@" > "$TMP"
+mv "$TMP" "$SHOGUN_DIR/decisions/$ID.json"
+echo "asked: $ID (the lord answers from the shogun pane; the answer arrives as a letter from tono)"

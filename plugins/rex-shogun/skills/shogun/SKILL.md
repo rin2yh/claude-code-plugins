@@ -6,6 +6,7 @@ allowed-tools:
   - Bash(shogun-send:*)
   - Bash(shogun-inbox:*)
   - Bash(shogun-status:*)
+  - Bash(shogun-ask:*)
   - Bash(rex capture:*)
   - Bash(printenv:*)
 ---
@@ -38,9 +39,11 @@ printenv SHOGUN_AGENT SHOGUN_SESSION SHOGUN_DIR
 | `shogun-inbox` | 自分宛ての未読書状を表示し、既読に移す |
 | `shogun-send <宛先> <本文>` | 書状を送り、宛先の入力欄を叩いて起こす。長文は標準入力で渡す。`queued:` と出たら見送られたことを示す（裏で打ち直し、相手のターン終了時にも知らせる） |
 | `shogun-status` | 隊列の顔ぶれと、全員の生死・未読数・モデル・任せてよい難易度の上限（`MAX_BLOOM`）を見る |
+| `shogun-ask <問い> <選択肢>...` | 将軍だけが使う。殿の判断が要る事柄を、殿の戦況ペインに選択肢つきで載せる。殿が押した答えは `tono` からの書状で届く |
 
 送れる経路は次のとおり。スクリプトがそれ以外の経路を拒否する。
 
+- `tono → shogun`: 殿が戦況ペインで選んだ判断（`shogun-ask` の答え）
 - `shogun ⇄ karo`: 下命と報告
 - `karo ⇄ gunshi`: 策の依頼と、策や検分の結果
 - `karo ⇄ ashigaruN`: 任務と差し戻し、足軽からの問い

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
+
+usage() {
+  echo "usage: shogun-answer [-s SESSION] <decision-id> <option-number>   (option numbers start at 1)" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage; exit 2 ;;
+    *) break ;;
+  esac
+done
+[[ $# -eq 2 ]] || { usage; exit 2; }
+ID="$1"
+PICK="$2"
+[[ "$ID" =~ ^[0-9T-]+$ && "$PICK" =~ ^[1-9]$ ]] || { usage; exit 2; }
+
+check_session_label "$SESSION"
+require_jq
+DIR="$STATE_ROOT/$SESSION"
+FILE="$DIR/decisions/$ID.json"
+[[ -f "$FILE" ]] || { echo "shogun-answer: no decision '$ID' in session '$SESSION'" >&2; exit 1; }
+
+# 二重に押されても答えは 1 度だけ。ロックの中で未回答を確かめてから書く
+LOCK="$DIR/decisions/.$ID.lock"
+mkdir "$LOCK" 2>/dev/null || { echo "shogun-answer: '$ID' is being answered" >&2; exit 1; }
+trap 'rmdir "$LOCK"' EXIT
+jq -e '.answer == null' "$FILE" >/dev/null || { echo "shogun-answer: '$ID' is already answered" >&2; exit 1; }
+ANSWER="$(jq -r --argjson i "$PICK" '.options[$i - 1] // empty' "$FILE")"
+[[ -n "$ANSWER" ]] || { echo "shogun-answer: '$ID' has no option $PICK" >&2; exit 2; }
+
+jq --arg answer "$ANSWER" --arg at "$(date '+%Y-%m-%dT%H:%M:%S%z')" \
+  '.answer = $answer | .answered_at = $at' "$FILE" > "$FILE.tmp"
+mv "$FILE.tmp" "$FILE"
+
+TO="$(jq -r '.from' "$FILE")"
+BODY="$(jq -r '"殿の判断（\(.id)）\n問い: \(.question)\n答え: \(.answer)"' "$FILE")"
+SHOGUN_AGENT=tono SHOGUN_SESSION="$SESSION" SHOGUN_DIR="$DIR" "${BASH_SOURCE[0]%/*}/shogun-send" "$TO" "$BODY"

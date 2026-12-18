@@ -25,14 +25,14 @@ valid_agent() {
 
 allowed_route() {
   case "$1:$2" in
-    shogun:karo|karo:shogun|karo:gunshi|gunshi:karo|karo:ashigaru*|ashigaru*:karo|ashigaru*:gunshi) return 0 ;;
+    tono:shogun|shogun:karo|karo:shogun|karo:gunshi|gunshi:karo|karo:ashigaru*|ashigaru*:karo|ashigaru*:gunshi) return 0 ;;
     *) return 1 ;;
   esac
 }
 
 valid_agent "$TO" || { echo "shogun-send: unknown agent '$TO'" >&2; exit 2; }
 allowed_route "$FROM" "$TO" || {
-  echo "shogun-send: route $FROM -> $TO is not allowed (allowed: shogun<->karo, karo<->gunshi, karo<->ashigaru, ashigaru->gunshi)" >&2
+  echo "shogun-send: route $FROM -> $TO is not allowed (allowed: tono->shogun, shogun<->karo, karo<->gunshi, karo<->ashigaru, ashigaru->gunshi)" >&2
   exit 2
 }
 
