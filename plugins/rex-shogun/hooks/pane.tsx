@@ -406,17 +406,16 @@ export const register: Register = on => {
               const isOpen = d.id === opened
               return (
                 <Box flexDirection="column" marginBottom={isOpen ? 1 : 0}>
-                  <Box flexDirection="row" gap={1}>
-                    <Button key={`${d.id}-toggle`} onPress={() => toggle($, d.id, isOpen)}>
-                      {isOpen ? '▾' : '▸'}
-                    </Button>
+                  {/* 中身を Text にした Button は括弧なしで描かれ、行全体が押せる */}
+                  <Button key={`${d.id}-toggle`} onPress={() => toggle($, d.id, isOpen)}>
                     <Text wrap={isOpen ? 'wrap' : 'truncate-end'}>
+                      {isOpen ? '▾ ' : '▸ '}
                       <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>
                         {d.kind === 'request' ? '【依頼】' : '【判断】'}
                       </Text>
                       {d.question} <Text dimColor>（{d.from}）</Text>
                     </Text>
-                  </Box>
+                  </Button>
                   {isOpen && (
                     <Box flexDirection="column">
                       {commandsIn(d.question).map((c, i) => (
@@ -492,27 +491,20 @@ export const register: Register = on => {
                     o.done ? (
                       <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
                     ) : o.name !== openedOrder ? (
-                      <Box flexDirection="row" gap={1}>
-                        <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
-                          ▸
-                        </Button>
+                      <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
                         <Text wrap="truncate-end">
+                          {'▸ '}
                           <Text bold color="yellow">
                             {o.name}
                           </Text>
                           {`  ${o.items.join('、')}`}
                         </Text>
-                      </Box>
+                      </Button>
                     ) : (
                       <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
-                        <Box flexDirection="row" gap={1}>
-                          <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
-                            ▾
-                          </Button>
-                          <Text bold color="yellow">
-                            {o.name}
-                          </Text>
-                        </Box>
+                        <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
+                          <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+                        </Button>
                         {o.items.map(item => (
                           <Text>{`・${item}`}</Text>
                         ))}
