@@ -107,6 +107,13 @@ if [[ -n "$(session_id_of "$SESSION")" ]]; then
 fi
 
 DIR="$STATE_ROOT/$SESSION"
+if [[ -s "$DIR/session_id" ]]; then
+  OLD_ID="$(<"$DIR/session_id")"
+  if rex ls --json | jq -e --arg id "$OLD_ID" 'any(.sessions[]?; .session_id == $id)' >/dev/null; then
+    echo "shogun-deploy: session '$SESSION' is still running under another label ($OLD_ID)" >&2
+    exit 1
+  fi
+fi
 case "$DIR" in
   *'"'*|*\\*) echo "shogun-deploy: state path must not contain quotes or backslashes: $DIR" >&2; exit 1 ;;
 esac
@@ -174,6 +181,7 @@ CREATED=1
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$NEW_JSON")"
 SHOGUN_BLOCK="$(first_block <<<"$NEW_JSON")"
 [[ -n "$SESSION_ID" && -n "$SHOGUN_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex new" >&2; exit 1; }
+printf '%s\n' "$SESSION_ID" > "$DIR/session_id"
 rex block rename -s "$SESSION_ID" "$SHOGUN_BLOCK" shogun
 
 set_opts karo "$KARO_MODEL"
