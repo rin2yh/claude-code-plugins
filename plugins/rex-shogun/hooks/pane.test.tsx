@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { tablesToLists } from './pane'
+import { splitOrders, tablesToLists } from './pane'
 
 const SNAPSHOT = {
   session: 'shogun',
@@ -170,6 +170,58 @@ test('押した判断はすぐ消え、伝えられなければ戻る', async ($
   await pressed
   expect(await ui.find({ type: 'Text', text: /DB を消してよいか/ })).toBeDefined()
   await ui.unmount()
+})
+
+test('下命は陣ごとに、やることと添え書きに分ける', () => {
+  const board = [
+    '# 戦況',
+    '',
+    '## 下命',
+    '【第2陣】フォームのエラー表示（項目単位、全画面）、#97 鍵を現行1本（案C）。CI 全 pass で auto-merge。',
+    '【第1陣・完了】(1) wt の片付け (2) renovate.json に追記。force push 禁止。',
+    '',
+    '## 任務',
+    '- なし',
+  ].join('\n')
+  expect(splitOrders(board)).toEqual({
+    orders: [
+      {
+        name: '第2陣',
+        done: false,
+        items: ['フォームのエラー表示（項目単位、全画面）', '#97 鍵を現行1本（案C）'],
+        notes: ['CI 全 pass で auto-merge'],
+      },
+      { name: '第1陣', done: true, items: ['wt の片付け', 'renovate.json に追記'], notes: ['force push 禁止'] },
+    ],
+    rest: ['', '## 任務', '- なし'].join('\n'),
+  })
+  expect(splitOrders('# 戦況\n\n## 下命\n目的だけ\n')).toEqual({
+    orders: null,
+    rest: '\n## 下命\n目的だけ\n',
+  })
+})
+
+test('ペインで答えた内容は、次のプロンプトに添えてこのセッションの Claude に知らせる', async ($, on) => {
+  const seen: (readonly string[] | undefined)[] = []
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('tool.call', () => ({ result: {} }))
+  on('prompt.submit', (_, e) => {
+    seen.push(e.context)
+    return { text: e.text }
+  })
+  on('process.run', (_, e) => ({
+    value: { exitCode: 0, stdout: e.argv[0]?.endsWith('shogun-status') ? JSON.stringify(SNAPSHOT) : '', stderr: '' },
+  }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: '20261218T100000-1-2' })
+  await ui.unmount()
+
+  await $.prompt.submit({ text: '進み具合は？' })
+  await $.prompt.submit({ text: 'ほかには？' })
+  expect(seen[0]?.join('\n')).toContain('判断「DB を消してよいか」に「残す」と答えた')
+  expect(seen[1]).toBeUndefined()
 })
 
 test('-s を付けた出陣はその隊列を見る', async ($, on) => {

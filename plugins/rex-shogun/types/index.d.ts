@@ -46,6 +46,8 @@ declare module 'claude-code' {
       error: string | null
       /** 殿が答えを押し、shogun-answer が終わるのを待っている判断・依頼の ID */
       answering: string[]
+      /** 戦況ペインから将軍へ伝えたが、このセッションの Claude にはまだ知らせていない答え */
+      told: string[]
     }
   }
 }

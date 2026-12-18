@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Snapshot } from '../types'
+import type { Decision, Snapshot } from '../types'
 
 // 殿のセッションに置く戦況ペイン。shogun-status --json を 5 秒ごとに読み、
 // 判断待ちの事柄は押すだけで shogun-answer に渡す。
@@ -16,6 +16,7 @@ const snapshot = atom({ plugin: 'rex-shogun', key: 'snapshot' } as const, null, 
 })
 const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
 const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
+const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -79,6 +80,57 @@ export const tablesToLists = (markdown: string): string => {
   return out.join('\n')
 }
 
+export type Order = { name: string; done: boolean; items: string[]; notes: string[] }
+
+const OPEN = '（(「『[【'
+const CLOSE = '）)」』]】'
+
+// 括弧の外にある区切りでだけ切る
+const splitTop = (text: string, sep: RegExp): string[] => {
+  const parts: string[] = []
+  let depth = 0
+  let cur = ''
+  for (const ch of text) {
+    if (OPEN.includes(ch)) depth++
+    if (CLOSE.includes(ch)) depth = Math.max(0, depth - 1)
+    if (depth === 0 && sep.test(ch)) {
+      parts.push(cur)
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  parts.push(cur)
+  return parts.map(p => p.trim()).filter(p => p !== '')
+}
+
+// 「【第3陣】A、B、C。条件。」を、やること（A・B・C）と添え書き（条件）に分ける。
+// (1) (2) と番号が振ってあれば番号で分ける
+const parseOrder = (name: string, body: string): Order => {
+  const [first = '', ...notes] = splitTop(body, /[。]/)
+  const numbered = first.split(/\s*[(（]\d+[)）]\s*/).map(x => x.trim()).filter(x => x !== '')
+  const items = /[(（]1[)）]/.test(first) ? numbered : splitTop(first, /[、]/)
+  return { name: name.replace(/・?完了$/, ''), done: /完了/.test(name), items, notes }
+}
+
+// 戦況板の「## 下命」を陣ごとに切り出す。【…】で始まる行が 1 つもなければ切り出さない。
+// 残り（rest）からは下命の節と、ペインの見出しと重なる先頭の「# 戦況」を除く
+export const splitOrders = (markdown: string): { orders: Order[] | null; rest: string } => {
+  const lines = markdown.split('\n')
+  const start = lines.findIndex(l => /^##\s*下命\s*$/.test(l))
+  const drop = (ls: string[]) => (/^#\s*戦況\s*$/.test(ls[0] ?? '') ? ls.slice(1) : ls)
+  if (start < 0) return { orders: null, rest: drop(lines).join('\n') }
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l))
+  if (end < 0) end = lines.length
+  const orders = lines
+    .slice(start + 1, end)
+    .map(l => /^\s*【([^】]+)】(.*)$/.exec(l))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map(m => parseOrder(m[1] ?? '', m[2] ?? ''))
+  if (orders.length === 0) return { orders: null, rest: drop(lines).join('\n') }
+  return { orders, rest: drop([...lines.slice(0, start), ...lines.slice(end)]).join('\n') }
+}
+
 // Rex の program_status の state を、顔ぶれに出す言葉と色にする。知らない値は待機と同じ扱い
 export const activityLabel = (activity: string | undefined): { text: string; color?: string } | null => {
   switch (activity) {
@@ -126,7 +178,8 @@ async function show($: EngineInterface, target: string) {
 
 // pick は選択肢の番号、または殿が書いた一言。
 // 押した時点でペインから消し（楽観的更新）、伝えられなければ戻して知らせる
-async function answer($: EngineInterface, target: string, id: string, pick: number | string) {
+async function answer($: EngineInterface, target: string, d: Decision, pick: number | string) {
+  const id = d.id
   if (typeof pick === 'string' && !pick.trim()) return
   if ((await read($, answering)).includes(id)) return
   const how = typeof pick === 'number' ? [String(pick)] : ['--text', pick]
@@ -136,6 +189,9 @@ async function answer($: EngineInterface, target: string, id: string, pick: numb
   const said = (ran.stdout + ran.stderr).trim()
   if (ran.exitCode === 0) {
     $.ui.toast(`下知を伝えた: ${said}`)
+    const chosen = typeof pick === 'number' ? (d.options[pick - 1] ?? String(pick)) : pick
+    const kind = d.kind === 'request' ? '依頼' : '判断'
+    await update($, told, xs => [...xs, `${kind}「${d.question}」に「${chosen}」と答えた（${d.from} へ書状で伝え済み）`])
     // 答えた記録が載った戦況を読んでから外す。先に外すと古い戦況で一瞬戻る
     await refresh($)
     await done()
@@ -181,6 +237,19 @@ export const register: Register = on => {
     return ran
   }).catch(($, e, next) => next(e))
 
+  // 戦況ペインで答えたことを、このセッションの Claude にも知らせる。
+  // 知らせないと、殿が答え済みの事柄を「将軍に伝えましょうか」と聞き返してくる
+  on('prompt.submit', async ($, e, next) => {
+    const pending = await read($, told)
+    if (pending.length === 0) return next(e)
+    await update($, told, () => [])
+    const note = [
+      '[rex-shogun] 殿が戦況ペインから次のとおり答え、将軍へ書状で伝え済み。改めて伝える必要はない。',
+      ...pending.map(x => `- ${x}`),
+    ].join('\n')
+    return next({ ...e, context: [...(e.context ?? []), note] })
+  }).catch(($, e, next) => next(e))
+
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE) await update($, session, () => null)
     return next(e)
@@ -192,6 +261,7 @@ export const register: Register = on => {
     const snap = await read($, snapshot)
     const failed = await read($, error)
     const hidden = await read($, answering)
+    const board = splitOrders(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     // shogun-ask を通さず確認ダイアログで止まっている者。押しても答えられないので、場所だけ知らせる
     const blocked = snap?.agents.filter(a => a.state === 'up' && a.activity === 'blocked') ?? []
@@ -225,7 +295,7 @@ export const register: Register = on => {
                 </Text>
                 <Box flexDirection="row" flexWrap="wrap" gap={1}>
                   {d.options.map((o, i) => (
-                    <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d.id, i + 1)}>
+                    <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d, i + 1)}>
                       {`${i + 1}. ${o}`}
                     </Button>
                   ))}
@@ -234,7 +304,7 @@ export const register: Register = on => {
                   key={`${d.id}-text`}
                   placeholder="一言で返す（Enter で送る）"
                   submitLabel="送る"
-                  onSubmit={v => answer($, snap.session, d.id, v)}
+                  onSubmit={v => answer($, snap.session, d, v)}
                 />
               </Box>
             ))}
@@ -269,7 +339,27 @@ export const register: Register = on => {
 
             <Text bold>戦況板</Text>
             <Box overflowY="scroll" flexDirection="column">
-              <Markdown text={tablesToLists(snap.dashboard)} />
+              {board.orders && (
+                <Box flexDirection="column" marginBottom={1}>
+                  <Text bold>下命</Text>
+                  {board.orders.map(o =>
+                    o.done ? (
+                      <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
+                    ) : (
+                      <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
+                        <Text bold color="yellow">{`▶ ${o.name}`}</Text>
+                        {o.items.map(item => (
+                          <Text>{`・${item}`}</Text>
+                        ))}
+                        {o.notes.map(note => (
+                          <Text dimColor>{note}</Text>
+                        ))}
+                      </Box>
+                    ),
+                  )}
+                </Box>
+              )}
+              <Markdown text={tablesToLists(board.rest)} />
             </Box>
           </Box>
         )}
