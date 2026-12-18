@@ -17,9 +17,9 @@
       "description": "Claude Code のスキルやルールを作成・保守するためのメタスキル集"
     },
     {
-      "name": "fav-rules",
-      "source": "./plugins/fav-rules",
-      "description": "言語・領域別に整理された .claude/rules パック。/fav-rules:install <category> でユーザー or プロジェクトの rules ディレクトリに配置"
+      "name": "rules",
+      "source": "./plugins/rules",
+      "description": "言語・領域別に整理された .claude/rules パック。/rules:install <category> でユーザー or プロジェクトの rules ディレクトリに配置"
     },
     {
       "name": "general-skills",

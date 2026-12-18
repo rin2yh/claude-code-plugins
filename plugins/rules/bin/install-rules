@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# fav-rules pack installer.
-#   Usage: install-fav-rules <category|all> [user|project]
+# rules pack installer.
+#   Usage: install-rules <category|all> [user|project]
 #     category : rules/ 直下のサブディレクトリ名 (common, ts, ...)
 #     all      : 全カテゴリを一括で配置
 #     scope    : user (default) → ~/.claude/rules/<category>/
 #                project        → $PWD/.claude/rules/<category>/
 
 usage() {
-  echo "usage: install-fav-rules <category|all> [user|project]" >&2
-  echo "       install-fav-rules --list" >&2
+  echo "usage: install-rules <category|all> [user|project]" >&2
+  echo "       install-rules --list" >&2
 }
 
 resolve_self() {
@@ -32,7 +32,7 @@ fi
 
 SRC_ROOT="${PLUGIN_ROOT}/rules"
 if [[ ! -d "${SRC_ROOT}" ]]; then
-  echo "install-fav-rules: source rules directory not found: ${SRC_ROOT}" >&2
+  echo "install-rules: source rules directory not found: ${SRC_ROOT}" >&2
   exit 1
 fi
 
@@ -63,7 +63,7 @@ install_one() {
   local cat="$1"
   local src="${SRC_ROOT}/${cat}"
   if [[ ! -d "${src}" ]]; then
-    echo "install-fav-rules: unknown category '${cat}'. available: $(list_categories | tr '\n' ' ')" >&2
+    echo "install-rules: unknown category '${cat}'. available: $(list_categories | tr '\n' ' ')" >&2
     return 1
   fi
   local dest="${DEST_ROOT}/${cat}"
