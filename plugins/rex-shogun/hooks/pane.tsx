@@ -19,7 +19,7 @@ const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
 const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
-const expandedOrder = atom({ plugin: 'rex-shogun', key: 'expandedOrder' } as const, null)
+const expandedOrders = atom({ plugin: 'rex-shogun', key: 'expandedOrders' } as const, null)
 const ordering = atom({ plugin: 'rex-shogun', key: 'ordering' } as const, false)
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
@@ -170,6 +170,10 @@ export const activityLabel = (activity: string | undefined): { text: string; col
   }
 }
 
+// 進行中の陣で開いているもの。既定では先頭の一つだけ開き、殿が開け閉めした陣はその通りにする（いくつ開いてもよい）
+export const openOrders = (names: string[], toggled: Record<string, boolean> | null): string[] =>
+  names.filter((n, i) => toggled?.[n] ?? i === 0)
+
 // 将軍からの判断・依頼は一度に一件だけ開く。null なら先頭を開き、'' なら全部畳む。
 // 開いていた件が片付いて消えたら、先頭を開く
 export const openDecision = (ids: string[], chosen: string | null): string | null => {
@@ -216,7 +220,7 @@ async function toggle($: EngineInterface, id: string, isOpen: boolean) {
 }
 
 async function toggleOrder($: EngineInterface, name: string, isOpen: boolean) {
-  await update($, expandedOrder, () => (isOpen ? '' : name))
+  await update($, expandedOrders, prev => ({ ...(prev ?? {}), [name]: !isOpen }))
 }
 
 // 読み込み中に次の周期が来ても重ねて走らせない（遅い回が積み重なってペインが止まるのを防ぐ）
@@ -385,10 +389,9 @@ export const register: Register = on => {
     const sendingOrder = await read($, ordering)
     const board = splitOrders(snap?.dashboard ?? '')
     const orders = board.orders && foldOrders(board.orders)
-    // 進行中の陣も判断・依頼と同じく一度に一つだけ開く
-    const openedOrder = openDecision(
+    const openedOrders = openOrders(
       orders?.shown.filter(o => !o.done).map(o => o.name) ?? [],
-      await read($, expandedOrder),
+      await read($, expandedOrders),
     )
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
@@ -539,7 +542,7 @@ export const register: Register = on => {
                   {orders.shown.map(o =>
                     o.done ? (
                       <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
-                    ) : o.name !== openedOrder ? (
+                    ) : !openedOrders.includes(o.name) ? (
                       <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
                         <Box>
                           <Text wrap="truncate-end">

@@ -1,6 +1,15 @@
 import { expect, test } from 'claude-code/testing'
 
-import { commandLabel, commandsIn, foldOrders, openDecision, splitOrders, splitQuestion, tablesToLists } from './pane'
+import {
+  commandLabel,
+  commandsIn,
+  foldOrders,
+  openDecision,
+  openOrders,
+  splitOrders,
+  splitQuestion,
+  tablesToLists,
+} from './pane'
 
 // ペインは状態の読み込みを待たずに開くので、読み終わるまで数周回す
 const loaded = async () => {
@@ -136,7 +145,7 @@ test('将軍からの依頼は一件だけ開き、見出しを押すと開け�
   await ui.unmount()
 })
 
-test('進行中の陣は一つだけ開き、見出しを押すと開け閉めできる', async ($, on) => {
+test('進行中の陣は先頭だけ開いて始まり、見出しを押すとほかの陣もいくつでも開け閉めできる', async ($, on) => {
   const dashboard = ['## 下命', '【第3陣】A を直す、B を足す。', '【第2陣】C を調べる。', '【第1陣・完了】D。'].join(
     '\n',
   )
@@ -151,6 +160,10 @@ test('進行中の陣は一つだけ開き、見出しを押すと開け閉め�
   expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeUndefined()
 
   await ui.press({ key: 'order-第2陣-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeDefined()
+
+  await ui.press({ key: 'order-第3陣-toggle' })
   expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeDefined()
 
@@ -436,4 +449,11 @@ test('splitQuestion: 一行目を見出しにし、本文は先頭の limit 行�
 test('commandLabel: 複数行のコマンドは一行目と残りの行数にする', () => {
   expect(commandLabel('wrangler login')).toBe('wrangler login')
   expect(commandLabel('cd app\npnpm i\npnpm dev')).toBe('cd app …（ほか 2 行）')
+})
+
+test('進行中の陣は既定で先頭だけ開き、開け閉めした陣はいくつでもその通りにする', () => {
+  expect(openOrders(['a', 'b', 'c'], null)).toEqual(['a'])
+  expect(openOrders(['a', 'b', 'c'], { b: true, c: true })).toEqual(['a', 'b', 'c'])
+  expect(openOrders(['a', 'b'], { a: false })).toEqual([])
+  expect(openOrders([], { a: true })).toEqual([])
 })
