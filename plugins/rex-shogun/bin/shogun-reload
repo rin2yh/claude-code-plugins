@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# 隊列の全員と、呼び出した者（殿）のペインに /reload-plugins を打ち、更新したプラグインを読み込ませる。
+# 隊列の全員と、呼び出した者（殿）のセッションで Claude Code が動いているペインに /reload-plugins を打ち、更新したプラグインを読み込ませる。
 # 作業中・確認待ちの者には打たず、待機（done / idle）になるまで待つ。
 # --reread を付けると、再読み込みの後に手引き（/rex-shogun:shogun）の読み直しを隊列の全員に打つ。
 # shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
@@ -45,11 +45,26 @@ while IFS=$'\t' read -r block label; do
   targets+=("$SESSION_ID $block $label $REREAD")
 done < <(rex block ls -s "$SESSION_ID" --json | jq -r '.blocks[] | select(.label != null and .label != "") | "\(.block_id)\t\(.label)"')
 
-# 呼び出した者のペイン（隊列の外にいる殿）。自分のターンが終われば待機になるので、そこで打たれる
+# 呼び出した者（隊列の外にいる殿）のセッションで Claude Code が動いているペイン全部。
+# 自分のペインは自分のターンが終われば待機になるので、そこで打たれる
+app_of() {
+  rex --timeout "${SHOGUN_REX_TIMEOUT:-10s}" block call -s "$1" --block "$2" program_status 2>/dev/null \
+    | jq -r '.records[0].effective_app // .records[0].app // "-"' 2>/dev/null || echo -
+}
 if [[ -n "${REX_BLOCK:-}" ]]; then
   me="$(rex whoami --json 2>/dev/null | jq -r '.session_id // empty' 2>/dev/null || true)"
   if [[ -n "$me" && "$me" != "$SESSION_ID" ]]; then
-    targets+=("$me $REX_BLOCK caller 0")
+    n=0
+    while read -r block; do
+      if [[ "$block" == "$REX_BLOCK" ]]; then
+        targets+=("$me $block caller 0")
+      elif [[ "$(app_of "$me" "$block")" == claude-code ]]; then
+        n=$((n + 1))
+        targets+=("$me $block caller-pane$n 0")
+      fi
+    done < <(rex block ls -s "$me" --json 2>/dev/null | jq -r '.blocks[].block_id' 2>/dev/null || true)
+    # 一覧が取れなくても自分のペインには打つ
+    [[ " ${targets[*]-} " == *" $REX_BLOCK caller "* ]] || targets+=("$me $REX_BLOCK caller 0")
   fi
 fi
 
