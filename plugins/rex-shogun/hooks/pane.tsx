@@ -446,21 +446,24 @@ export const register: Register = on => {
             {snap.agents.map(a => {
               const act = a.state === 'up' ? activityLabel(a.activity) : null
               return (
-                <Box flexDirection="column">
-                  <Text>
-                    <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
-                    {` ${a.agent.padEnd(10)} `}
-                    {act &&
-                      (act.color ? (
-                        <Text color={act.color}>{`${act.text} `}</Text>
-                      ) : (
-                        <Text dimColor>{`${act.text} `}</Text>
-                      ))}
-                    <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
-                    <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` L${a.max_bloom}`}`}</Text>
-                  </Text>
+                <Box flexDirection="row" flexWrap="wrap">
+                  <Box flexShrink={0}>
+                    <Text>
+                      <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
+                      {` ${a.agent.padEnd(10)} `}
+                      {act &&
+                        (act.color ? (
+                          <Text color={act.color}>{`${act.text} `}</Text>
+                        ) : (
+                          <Text dimColor>{`${act.text} `}</Text>
+                        ))}
+                      <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
+                      <Text dimColor>{` ${a.model}${a.max_bloom === '-' ? '' : ` L${a.max_bloom}`}`}</Text>
+                    </Text>
+                  </Box>
                   {act?.color && a.activity_msg && (
-                    <Box paddingLeft={2}>
+                    // 右横に 24 桁取れなければ次の行に回る
+                    <Box flexGrow={1} flexShrink={1} width={24} paddingLeft={2}>
                       <Text dimColor wrap="truncate-end">
                         {a.activity_msg}
                       </Text>
