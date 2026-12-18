@@ -28,6 +28,7 @@ cd ../.. && mise run format && mise run lint
 ## 3. 版を上げてコミット・push する
 
 - `plugins/rex-shogun/.claude-plugin/plugin.json` の `version` を上げる。毎コミット必ず上げる（上げないと `claude plugin update` が拾わない）
+  - 別のセッションが同じリポジトリで先に版を上げていることがある。コミットの前に `git pull --rebase` し、`plugin.json` の今の値を読んでから上げる（決め打ちの置換はしない）。コミット後に `git show --stat HEAD` で `plugin.json` が入っているか確かめる
   - 不具合修正・見た目の小さな調整: patch（0.8.0 → 0.8.1）
   - 新しい機能・仕組み: minor（0.8.1 → 0.9.0）
 - main に直接コミットする。メッセージは `rex-shogun: <何がどう変わるかを日本語 1 文で>`
