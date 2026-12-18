@@ -19,6 +19,7 @@ const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
 const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
+const expandedOrder = atom({ plugin: 'rex-shogun', key: 'expandedOrder' } as const, null)
 const ordering = atom({ plugin: 'rex-shogun', key: 'ordering' } as const, false)
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
@@ -196,6 +197,10 @@ async function toggle($: EngineInterface, id: string, isOpen: boolean) {
   await update($, expanded, () => (isOpen ? '' : id))
 }
 
+async function toggleOrder($: EngineInterface, name: string, isOpen: boolean) {
+  await update($, expandedOrder, () => (isOpen ? '' : name))
+}
+
 async function refresh($: EngineInterface) {
   const target = await read($, session)
   if (!target) return
@@ -348,6 +353,11 @@ export const register: Register = on => {
     const sendingOrder = await read($, ordering)
     const board = splitOrders(snap?.dashboard ?? '')
     const orders = board.orders && foldOrders(board.orders)
+    // 進行中の陣も判断・依頼と同じく一度に一つだけ開く
+    const openedOrder = openDecision(
+      orders?.shown.filter(o => !o.done).map(o => o.name) ?? [],
+      await read($, expandedOrder),
+    )
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
@@ -481,9 +491,28 @@ export const register: Register = on => {
                   {orders.shown.map(o =>
                     o.done ? (
                       <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
+                    ) : o.name !== openedOrder ? (
+                      <Box flexDirection="row" gap={1}>
+                        <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
+                          ▸
+                        </Button>
+                        <Text wrap="truncate-end">
+                          <Text bold color="yellow">
+                            {o.name}
+                          </Text>
+                          {`  ${o.items.join('、')}`}
+                        </Text>
+                      </Box>
                     ) : (
                       <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
-                        <Text bold color="yellow">{`▶ ${o.name}`}</Text>
+                        <Box flexDirection="row" gap={1}>
+                          <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
+                            ▾
+                          </Button>
+                          <Text bold color="yellow">
+                            {o.name}
+                          </Text>
+                        </Box>
                         {o.items.map(item => (
                           <Text>{`・${item}`}</Text>
                         ))}

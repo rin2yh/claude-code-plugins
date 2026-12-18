@@ -129,6 +129,29 @@ test('将軍からの依頼は一件だけ開き、見出しを押すと開け�
   await ui.unmount()
 })
 
+test('進行中の陣は一つだけ開き、見出しを押すと開け閉めできる', async ($, on) => {
+  const dashboard = ['## 下命', '【第3陣】A を直す、B を足す。', '【第2陣】C を調べる。', '【第1陣・完了】D。'].join(
+    '\n',
+  )
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ ...SNAPSHOT, dashboard }), stderr: '' } }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeUndefined()
+
+  await ui.press({ key: 'order-第2陣-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeDefined()
+
+  await ui.press({ key: 'order-第2陣-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', key: 'order-第3陣-toggle' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('一番上の入力欄から、将軍へ新しい依頼を送れる', async ($, on) => {
   const runs: string[][] = []
   const seen: (readonly string[] | undefined)[] = []
