@@ -25,6 +25,7 @@ if ! resolve_session; then
   echo "shogun-status: session not found: $RESOLVE_ERR" >&2
   exit 1
 fi
+restore_label "shogun-status (${SHOGUN_AGENT:-outside})"
 LIVE="$(rex block ls -s "$SESSION_ID" --json 2>/dev/null | jq -r '.blocks[].label // empty' 2>/dev/null || true)"
 
 agents=()

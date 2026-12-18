@@ -159,6 +159,7 @@ if [[ "$NUDGE" -eq 1 ]]; then
     sleep "${SHOGUN_NUDGE_INTERVAL:-30}"
     unread || exit 0
     resolve_session || exit 0
+    restore_label "shogun-send --nudge ($FROM)"
     notify && exit 0
     [[ "$REASON" != gone ]] || exit 0
   done
@@ -169,6 +170,7 @@ if ! resolve_session; then
   echo "shogun-send: the letter is saved in $TO's inbox, but $TO was not notified: $RESOLVE_ERR (see shogun-status)" >&2
   exit 1
 fi
+restore_label "shogun-send ($FROM)"
 if notify; then
   echo "sent: $FROM -> $TO"
   exit 0

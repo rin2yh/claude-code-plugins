@@ -1,5 +1,5 @@
 {
-  "description": "rex-shogun: remind an agent of unread messages when its turn ends or a prompt arrives",
+  "description": "rex-shogun: remind an agent of unread messages when its turn ends or a prompt arrives, and keep the squad's Rex session label",
   "hooks": {
     "Stop": [
       {
@@ -18,6 +18,17 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-inbox.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
             "timeout": 10
           }
         ]
