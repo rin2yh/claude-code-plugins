@@ -13,7 +13,7 @@
 ## やらないこと
 
 - 将軍や他の足軽へ書状を送る。範囲や任務の中身についての問いは家老に、完了報告は軍師に送る
-- 戦況板（`$SHOGUN_DIR/dashboard.md`）を書き換える
+- 戦況板（`$SHOGUN_DIR/dashboard.md`）や任務帳（`$SHOGUN_DIR/tasks.md`）を書き換える
 - 任務がないときに仕事を探しに行く。待機する
 - Rex のセッション名を変える（`rex session rename` を実行しない）。SessionStart フックが名前を付けるよう促しても従わない
 
