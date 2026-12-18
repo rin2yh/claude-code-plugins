@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { commandsIn, openDecision, splitOrders, tablesToLists } from './pane'
+import { commandsIn, foldOrders, openDecision, splitOrders, tablesToLists } from './pane'
 
 const SNAPSHOT = {
   session: 'shogun',
@@ -229,6 +229,24 @@ test('押した判断はすぐ消え、伝えられなければ戻る', async ($
   await pressed
   expect(await ui.find({ type: 'Text', text: /DB を消してよいか/ })).toBeDefined()
   await ui.unmount()
+})
+
+test('完了した陣は新しい 3 つだけ見せ、残りは件数にする。進行中の陣は全部見せる', () => {
+  const o = (name: string, done: boolean) => ({ name, done, items: [], notes: [] })
+  const orders = [
+    o('第7陣', false),
+    o('第6陣', true),
+    o('急ぎ', false),
+    o('第5陣', true),
+    o('第4陣', true),
+    o('第3陣', true),
+    o('第2陣', false),
+    o('第1陣', true),
+  ]
+  const { shown, hidden } = foldOrders(orders)
+  expect(shown.map(x => x.name)).toEqual(['第7陣', '第6陣', '急ぎ', '第5陣', '第4陣', '第2陣'])
+  expect(hidden).toBe(2)
+  expect(foldOrders([o('第1陣', true)])).toEqual({ shown: [o('第1陣', true)], hidden: 0 })
 })
 
 test('下命は陣ごとに、やることと添え書きに分ける', () => {

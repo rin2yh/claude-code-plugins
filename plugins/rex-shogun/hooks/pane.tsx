@@ -126,6 +126,13 @@ const DONE_SUFFIX = /[・:：\s]*(完了|済み?|見送り|取り下げ|中止)$
 const isDone = (name: string, body: string): boolean =>
   /完了/.test(name) || DONE_SUFFIX.test(name) || /^\s*[✓✔✅]/.test(body) || /[(（]\s*完了/.test(body)
 
+// 完了した陣は先頭（新しい方）から keep 件だけ残し、残りは件数にする。進行中の陣はすべて残す
+export const foldOrders = (orders: Order[], keep = 3): { shown: Order[]; hidden: number } => {
+  let done = 0
+  const shown = orders.filter(o => !o.done || ++done <= keep)
+  return { shown, hidden: orders.length - shown.length }
+}
+
 // 戦況板の「## 下命」を陣ごとに切り出す。【…】で始まる行が 1 つもなければ切り出さない。
 // 残り（rest）からは下命の節と、ペインの見出しと重なる先頭の「# 戦況」を除く
 export const splitOrders = (markdown: string): { orders: Order[] | null; rest: string } => {
@@ -340,6 +347,7 @@ export const register: Register = on => {
     const hidden = await read($, answering)
     const sendingOrder = await read($, ordering)
     const board = splitOrders(snap?.dashboard ?? '')
+    const orders = board.orders && foldOrders(board.orders)
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
@@ -464,10 +472,10 @@ export const register: Register = on => {
 
             {heading('戦況板')}
             <Box overflowY="scroll" flexDirection="column">
-              {board.orders && (
+              {orders && (
                 <Box flexDirection="column" marginBottom={1}>
                   <Text bold>下命</Text>
-                  {board.orders.map(o =>
+                  {orders.shown.map(o =>
                     o.done ? (
                       <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
                     ) : (
@@ -482,6 +490,7 @@ export const register: Register = on => {
                       </Box>
                     ),
                   )}
+                  {orders.hidden > 0 && <Text dimColor>{`✓ ほか完了 ${orders.hidden} 陣`}</Text>}
                 </Box>
               )}
               <Markdown text={tablesToLists(board.rest)} />
