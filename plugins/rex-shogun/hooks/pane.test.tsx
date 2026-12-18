@@ -202,6 +202,41 @@ test('一番上の入力欄から、将軍へ新しい依頼を送れる', async
   expect(seen[0]?.join('\n')).toContain('新しい依頼「README を英訳して」を送った')
 })
 
+test('新しい依頼は送り終わりを待たずに次を書け、送れなかった依頼は入力欄に戻る', async ($, on) => {
+  const toasts: string[] = []
+  let release: (v: unknown) => void = () => {}
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', (_, e) => {
+    toasts.push(String(e.text))
+    return { value: {} }
+  })
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', async (_, e) => {
+    if (e.argv[0]?.endsWith('shogun-order')) {
+      if (e.argv.at(-1) === '遅い依頼') {
+        await new Promise(r => {
+          release = r
+        })
+      }
+      return { value: { exitCode: 1, stdout: '', stderr: 'no such session' } }
+    }
+    return { value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }
+  })
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const slow = ui.input({ key: 'order', text: '遅い依頼' })
+  await loaded()
+  expect((await ui.find({ key: 'order' }))?.props.value).toBe('')
+  expect((await ui.find({ key: 'order' }))?.props.placeholder).toBe('将軍に伝えることを書き、Enter で送る')
+  release(undefined)
+  await slow
+  expect((await ui.find({ key: 'order' }))?.props.value).toBe('遅い依頼')
+  expect(toasts.some(t => t.includes('伝えられなかった'))).toBe(true)
+  await ui.unmount()
+})
+
 test('開く件が消えたら先頭を開き、全部畳んだらそのままにする', () => {
   expect(openDecision(['a', 'b'], null)).toBe('a')
   expect(openDecision(['a', 'b'], 'b')).toBe('b')

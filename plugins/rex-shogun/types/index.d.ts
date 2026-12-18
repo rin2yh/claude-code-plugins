@@ -50,10 +50,10 @@ declare module 'claude-code' {
       told: string[]
       /** 戦況ペインで開いている判断・依頼の ID。null は先頭を開く、'' は全部畳む */
       expanded: string | null
-      /** 戦況ペインで開いている進行中の陣の名前。null は先頭を開く、'' は全部畳む */
-      expandedOrder: string | null
-      /** 戦況ペインから将軍へ新しい依頼を送っている最中なら true */
-      ordering: boolean
+      /** 戦況ペインで殿が開け閉めした進行中の陣（名前 → 開いているか）。null はまだ触っておらず先頭だけ開く */
+      expandedOrders: Record<string, boolean> | null
+      /** 新しい依頼の入力欄に描く文。送れなかった依頼を戻すときだけ入り、送るたびに空にする */
+      orderDraft: string
     }
   }
 }

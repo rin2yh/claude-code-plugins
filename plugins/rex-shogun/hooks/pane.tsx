@@ -20,7 +20,7 @@ const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
 const expandedOrders = atom({ plugin: 'rex-shogun', key: 'expandedOrders' } as const, null)
-const ordering = atom({ plugin: 'rex-shogun', key: 'ordering' } as const, false)
+const orderDraft = atom({ plugin: 'rex-shogun', key: 'orderDraft' } as const, '')
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -293,19 +293,21 @@ async function answer($: EngineInterface, target: string, d: Decision, pick: num
   }
 }
 
-// 殿の新しい依頼を shogun-order で将軍へ送る。送っている間は二度押しさせない
+// 殿の新しい依頼を shogun-order で将軍へ送る。
+// Enter の時点で入力欄を空にし（楽観的更新）、送り終わりを待たずに次の依頼を書ける。
+// 伝えられなければ、その文を入力欄に戻して知らせる
 async function order($: EngineInterface, target: string, text: string) {
-  if (!text.trim() || (await read($, ordering))) return
-  await update($, ordering, () => true)
+  if (!text.trim()) return
+  await update($, orderDraft, () => '')
   const ran = await $.process.run([`${$.plugin.root}/bin/shogun-order`, '-s', target, '--', text])
   const said = (ran.stdout + ran.stderr).trim()
   if (ran.exitCode === 0) {
     $.ui.toast(`依頼を伝えた: ${said}`)
     await update($, told, xs => [...xs, `新しい依頼「${text.trim()}」を送った（shogun へ書状で伝え済み）`])
   } else {
-    $.ui.toast(`伝えられなかった: ${said}`)
+    $.ui.toast(`伝えられなかった（入力欄に戻した）: ${said}`)
+    await update($, orderDraft, () => text)
   }
-  await update($, ordering, () => false)
   await refresh($)
 }
 
@@ -386,7 +388,7 @@ export const register: Register = on => {
     const snap = await read($, snapshot)
     const failed = await read($, error)
     const hidden = await read($, answering)
-    const sendingOrder = await read($, ordering)
+    const draft = await read($, orderDraft)
     const board = splitOrders(snap?.dashboard ?? '')
     const orders = board.orders && foldOrders(board.orders)
     const openedOrders = openOrders(
@@ -415,8 +417,8 @@ export const register: Register = on => {
               <Text color="cyan">›</Text>
               <Input
                 key="order"
-                value=""
-                placeholder={sendingOrder ? '送っている…' : '将軍に伝えることを書き、Enter で送る'}
+                value={draft}
+                placeholder="将軍に伝えることを書き、Enter で送る"
                 submitLabel="送る"
                 onSubmit={v => order($, snap.session, v)}
               />
