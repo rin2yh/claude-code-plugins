@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { openDecision, splitOrders, tablesToLists } from './pane'
+import { commandsIn, openDecision, splitOrders, tablesToLists } from './pane'
 
 const SNAPSHOT = {
   session: 'shogun',
@@ -310,4 +310,43 @@ test('shogun-deploy 以外の Bash ではペインを開かない', async ($, on
 
   await $.tool.call({ tool: 'Bash', command: 'shogun-status' })
   expect(opened).toBe(0)
+})
+
+test('文中の `…` と ``` の塊をコマンドとして拾う', () => {
+  expect(commandsIn('`wrangler login` してから `gh auth status` を見る。もう一度 `wrangler login`')).toEqual([
+    'wrangler login',
+    'gh auth status',
+  ])
+  expect(commandsIn('手順:\n```sh\ncd go-tickets\nwrangler login\n```\n終わったら `pnpm dev`')).toEqual([
+    'cd go-tickets\nwrangler login',
+    'pnpm dev',
+  ])
+  expect(commandsIn('コマンドなし')).toEqual([])
+})
+
+test('依頼と戦況板のコマンドは押すとクリップボードに写る', async ($, on) => {
+  const copied: { text: string; surface?: string }[] = []
+  const snap = {
+    ...SNAPSHOT,
+    dashboard: '# 戦況\n\n- 殿に `pnpm deploy` を頼む\n',
+    decisions: [{ ...SNAPSHOT.decisions[1], question: '`wrangler login` してほしい' }],
+  }
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('ui.copy', (_, e) => {
+    copied.push({ text: e.text, surface: e.surface })
+    return { value: { isCopied: true } }
+  })
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(snap), stderr: '' } }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: '20261218T100100-2-copy-0' })
+  await ui.press({ key: 'board-copy-0' })
+  expect(copied).toEqual([
+    { text: 'wrangler login', surface: 'terminal' },
+    { text: 'pnpm deploy', surface: 'terminal' },
+  ])
+  await ui.unmount()
 })

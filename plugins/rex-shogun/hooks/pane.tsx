@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 
 import type { Decision, Snapshot } from '../types'
@@ -162,6 +162,22 @@ export const openDecision = (ids: string[], chosen: string | null): string | nul
   return chosen !== null && ids.includes(chosen) ? chosen : (ids[0] ?? null)
 }
 
+// 文中のコマンドを拾う。``` で囲んだ塊はまるごと一つ、`…` は一つずつ。同じものは一度だけ
+export const commandsIn = (text: string): string[] => {
+  const found: string[] = []
+  const rest = text.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, body: string) => {
+    found.push(body.trim())
+    return ''
+  })
+  for (const m of rest.matchAll(/`([^`\n]+)`/g)) found.push((m[1] ?? '').trim())
+  return [...new Set(found.filter(c => c !== ''))]
+}
+
+async function copy($: EngineInterface, text: string, surface: RenderSurface) {
+  const r = await $.ui.copy({ text, surface })
+  $.ui.toast(r.isCopied ? `写した: ${text}` : `写せなかった（${r.reason}）`)
+}
+
 async function toggle($: EngineInterface, id: string, isOpen: boolean) {
   await update($, expanded, () => (isOpen ? '' : id))
 }
@@ -317,6 +333,7 @@ export const register: Register = on => {
     const hidden = await read($, answering)
     const sendingOrder = await read($, ordering)
     const board = splitOrders(snap?.dashboard ?? '')
+    const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
       decisions.map(d => d.id),
@@ -377,6 +394,11 @@ export const register: Register = on => {
                   </Box>
                   {isOpen && (
                     <Box flexDirection="column">
+                      {commandsIn(d.question).map((c, i) => (
+                        <Button key={`${d.id}-copy-${i}`} onPress={p => copy($, c, p.surface)}>
+                          {`⧉ ${c}`}
+                        </Button>
+                      ))}
                       <Box flexDirection="row" flexWrap="wrap" gap={1}>
                         {d.options.map((o, i) => (
                           <Button key={`${d.id}-${i + 1}`} onPress={() => answer($, snap.session, d, i + 1)}>
@@ -456,6 +478,16 @@ export const register: Register = on => {
                 </Box>
               )}
               <Markdown text={tablesToLists(board.rest)} />
+              {boardCommands.length > 0 && (
+                <Box flexDirection="column" marginTop={1}>
+                  <Text bold>コマンド（押すと写す）</Text>
+                  {boardCommands.map((c, i) => (
+                    <Button key={`board-copy-${i}`} onPress={p => copy($, c, p.surface)}>
+                      {`⧉ ${c}`}
+                    </Button>
+                  ))}
+                </Box>
+              )}
             </Box>
           </Box>
         )}
