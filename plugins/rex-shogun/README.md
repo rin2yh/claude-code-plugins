@@ -23,6 +23,7 @@
 /rex-shogun:deploy -n 3 -m opus,sonnet,haiku --gunshi-model opus   # モデルを役ごとに固定
 /rex-shogun:deploy -n 2 --no-gunshi                      # 軍師を置かない
 /rex-shogun:status                                       # 顔ぶれ・生死・未読数・戦況板
+/rex-shogun:update --reread                              # 最新版にし、動いている隊列に読み込ませる
 /rex-shogun:retreat --purge                              # セッションを終え、書状と戦況板も消す
 ```
 
@@ -124,6 +125,7 @@
 | `shogun-deploy` | 出陣。`/rex-shogun:deploy` から呼ばれる |
 | `shogun-status [--json]` | 顔ぶれ・生死・動作状態・未読数・モデル・`MAX_BLOOM` を表示する。動作状態は Claude Code が Rex に知らせている値（`program_status`）。`--json` では判断待ち・最近の書状・戦況板も出す |
 | `shogun-retreat [--purge]` | セッションを終える。`--purge` で状態も消す |
+| `shogun-reload [--reread [伝えること]]` | 隊列の全員と呼び出したペインに `/reload-plugins` を打つ。待機になった者から打つ。`--reread` で手引きの読み直しも打つ。`/rex-shogun:update` から呼ばれる |
 | `shogun-send <宛先> <本文>` | 書状を送る（隊列の中で使う） |
 | `shogun-inbox` | 自分宛ての未読を読む（隊列の中で使う） |
 | `shogun-ask <問い> <選択肢>...` | 殿の判断を戦況ペインに載せる（将軍だけが使う）。`--request <依頼>` で殿への依頼を載せる |

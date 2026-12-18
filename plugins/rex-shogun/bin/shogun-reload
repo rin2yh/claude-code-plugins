@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# 隊列の全員と、呼び出した者（殿）のペインに /reload-plugins を打ち、更新したプラグインを読み込ませる。
+# 作業中・確認待ちの者には打たず、待機（done / idle）になるまで待つ。
+# --reread を付けると、再読み込みの後に手引き（/rex-shogun:shogun）の読み直しを隊列の全員に打つ。
+# shellcheck source=SCRIPTDIR/../lib/shogun-session.sh
+source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
+
+usage() {
+  echo "usage: shogun-reload [-s SESSION] [--reread [NOTE]] [--wait SECONDS]" >&2
+}
+
+SESSION="${SHOGUN_SESSION:-shogun}"
+REREAD=0
+NOTE=""
+WAIT=3600
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s) SESSION="$2"; shift 2 ;;
+    --reread)
+      REREAD=1
+      if [[ $# -gt 1 && "$2" != -* ]]; then NOTE="$2"; shift; fi
+      shift ;;
+    --wait) WAIT="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; exit 2 ;;
+  esac
+done
+[[ "$WAIT" =~ ^[0-9]+$ ]] || { usage; exit 2; }
+
+check_session_label "$SESSION"
+require_jq
+DIR="$STATE_ROOT/$SESSION"
+[[ -d "$DIR" ]] || { echo "shogun-reload: no state for session '$SESSION'" >&2; exit 1; }
+if ! resolve_session; then
+  echo "shogun-reload: session not found: $RESOLVE_ERR" >&2
+  exit 1
+fi
+
+REREAD_MSG="/rex-shogun:shogun 手引きが更新された。指示書を読み直し、以後それに従え。${NOTE}"
+
+# 打つ先: 「セッション ブロック 名前 手引きも読み直すか」
+targets=()
+while IFS=$'\t' read -r block label; do
+  targets+=("$SESSION_ID $block $label $REREAD")
+done < <(rex block ls -s "$SESSION_ID" --json | jq -r '.blocks[] | select(.label != null and .label != "") | "\(.block_id)\t\(.label)"')
+
+# 呼び出した者のペイン（隊列の外にいる殿）。自分のターンが終われば待機になるので、そこで打たれる
+if [[ -n "${REX_BLOCK:-}" ]]; then
+  me="$(rex whoami --json 2>/dev/null | jq -r '.session_id // empty' 2>/dev/null || true)"
+  if [[ -n "$me" && "$me" != "$SESSION_ID" ]]; then
+    targets+=("$me $REX_BLOCK caller 0")
+  fi
+fi
+
+state_of() {
+  rex --timeout "${SHOGUN_REX_TIMEOUT:-10s}" block call -s "$1" --block "$2" program_status 2>/dev/null \
+    | jq -r '.records[0].state // "-"' 2>/dev/null || echo -
+}
+
+type_in() {
+  rex send -s "$1" -b "$2" "$3" && sleep 0.3 && rex send-key -s "$1" -b "$2" enter
+}
+
+# 1 人ずつ「再読み込み」→（必要なら）「読み直し」の順に進める。段階は targets の 4 列目で持つ
+# 0: 再読み込みだけ / 1: 再読み込み後に読み直し / 2: 読み直し待ち
+end=$((SECONDS + WAIT))
+while [[ ${#targets[@]} -gt 0 && $SECONDS -lt $end ]]; do
+  next=()
+  for t in "${targets[@]}"; do
+    read -r s b name step <<<"$t"
+    st="$(state_of "$s" "$b")"
+    if [[ "$st" != "done" && "$st" != "idle" ]]; then
+      next+=("$t")
+      continue
+    fi
+    if [[ "$step" == 2 ]]; then
+      type_in "$s" "$b" "$REREAD_MSG" && echo "$name: told to reread $(date +%T)"
+      continue
+    fi
+    type_in "$s" "$b" /reload-plugins && echo "$name: reloaded $(date +%T)"
+    # 再読み込みが済むのを待ってから、読み直しを打つ
+    [[ "$step" == 1 ]] && next+=("$s $b $name 2")
+  done
+  targets=("${next[@]+"${next[@]}"}")
+  [[ ${#targets[@]} -gt 0 ]] && sleep 10
+done
+
+if [[ ${#targets[@]} -gt 0 ]]; then
+  printf 'shogun-reload: gave up waiting for:'
+  for t in "${targets[@]}"; do read -r _ _ name _ <<<"$t"; printf ' %s' "$name"; done
+  echo
+  exit 1
+fi
+echo "shogun-reload: all done"
