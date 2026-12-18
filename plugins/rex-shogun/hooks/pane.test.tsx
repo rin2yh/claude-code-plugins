@@ -43,7 +43,7 @@ const SNAPSHOT = {
       from: 'shogun',
       at: '2026-12-18T10:01:00+0900',
       question: 'wrangler login してほしい',
-      options: ['済んだ', 'できない'],
+      options: ['完了', 'できない'],
       answer: null,
     },
   ],
@@ -86,7 +86,7 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /DB を消してよいか/ }))?.text).toContain('DB を消してよいか')
-    expect(await ui.find({ type: 'Text', text: /karo→shogun 報告: 完了/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /karo→shogun 報告: 完了/ })).toBeUndefined()
     expect((await ui.find({ type: 'Text', text: /^● shogun/ }))?.text).toContain('待機 未読0')
     expect((await ui.find({ type: 'Text', text: /^● karo/ }))?.text).toContain('作業中 未読0')
     expect(await ui.find({ type: 'Text', text: '下命を分ける' })).toBeDefined()
@@ -142,6 +142,34 @@ test('戦況板の表は箇条書きに直し、ほかはそのまま残す', ()
       '後書き',
     ].join('\n'),
   )
+})
+
+test('押した判断はすぐ消え、伝えられなければ戻る', async ($, on) => {
+  let release: (v: unknown) => void = () => {}
+  let fail = false
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', async (_, e) => {
+    if (e.argv[0]?.endsWith('shogun-answer')) {
+      await new Promise(r => {
+        release = r
+      })
+      return { value: { exitCode: fail ? 1 : 0, stdout: '', stderr: fail ? 'no such decision' : '' } }
+    }
+    return { value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }
+  })
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+
+  fail = true
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const pressed = ui.press({ key: '20261218T100000-1-1' })
+  await new Promise(r => setTimeout(r, 0))
+  expect(await ui.find({ type: 'Text', text: /DB を消してよいか/ })).toBeUndefined()
+  release(undefined)
+  await pressed
+  expect(await ui.find({ type: 'Text', text: /DB を消してよいか/ })).toBeDefined()
+  await ui.unmount()
 })
 
 test('-s を付けた出陣はその隊列を見る', async ($, on) => {

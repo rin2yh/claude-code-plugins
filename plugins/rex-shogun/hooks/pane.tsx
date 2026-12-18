@@ -15,6 +15,7 @@ const snapshot = atom({ plugin: 'rex-shogun', key: 'snapshot' } as const, null, 
   shape: 'snapshot-1',
 })
 const error = atom({ plugin: 'rex-shogun', key: 'error' } as const, null)
+const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -123,14 +124,26 @@ async function show($: EngineInterface, target: string) {
   await refresh($)
 }
 
-// pick は選択肢の番号、または殿が書いた一言
+// pick は選択肢の番号、または殿が書いた一言。
+// 押した時点でペインから消し（楽観的更新）、伝えられなければ戻して知らせる
 async function answer($: EngineInterface, target: string, id: string, pick: number | string) {
-  const how = typeof pick === 'number' ? [String(pick)] : ['--text', pick]
   if (typeof pick === 'string' && !pick.trim()) return
+  if ((await read($, answering)).includes(id)) return
+  const how = typeof pick === 'number' ? [String(pick)] : ['--text', pick]
+  await update($, answering, ids => [...ids, id])
+  const done = () => update($, answering, ids => ids.filter(x => x !== id))
   const ran = await $.process.run([`${$.plugin.root}/bin/shogun-answer`, '-s', target, id, ...how])
   const said = (ran.stdout + ran.stderr).trim()
-  $.ui.toast(ran.exitCode === 0 ? `下知を伝えた: ${said}` : `伝えられなかった: ${said}`)
-  await refresh($)
+  if (ran.exitCode === 0) {
+    $.ui.toast(`下知を伝えた: ${said}`)
+    // 答えた記録が載った戦況を読んでから外す。先に外すと古い戦況で一瞬戻る
+    await refresh($)
+    await done()
+  } else {
+    $.ui.toast(`伝えられなかった: ${said}`)
+    await done()
+    await refresh($)
+  }
 }
 
 export const register: Register = on => {
@@ -178,6 +191,8 @@ export const register: Register = on => {
     const target = await read($, session)
     const snap = await read($, snapshot)
     const failed = await read($, error)
+    const hidden = await read($, answering)
+    const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     // shogun-ask を通さず確認ダイアログで止まっている者。押しても答えられないので、場所だけ知らせる
     const blocked = snap?.agents.filter(a => a.state === 'up' && a.activity === 'blocked') ?? []
 
@@ -188,7 +203,7 @@ export const register: Register = on => {
         {snap && (
           <Box flexDirection="column">
             <Text bold>判断・依頼</Text>
-            {snap.decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
+            {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
                 <Text>
@@ -202,7 +217,7 @@ export const register: Register = on => {
                 )}
               </Box>
             ))}
-            {snap.decisions.map(d => (
+            {decisions.map(d => (
               <Box flexDirection="column" marginBottom={1}>
                 <Text>
                   <Text color={d.kind === 'request' ? 'cyan' : 'yellow'}>{d.kind === 'request' ? '【依頼】' : '【判断】'}</Text>
@@ -251,14 +266,6 @@ export const register: Register = on => {
                 </Box>
               )
             })}
-
-            <Text bold>最近の書状</Text>
-            {snap.letters.length === 0 && <Text dimColor>なし</Text>}
-            {snap.letters.map(l => (
-              <Text dimColor={!l.unread} wrap="truncate-end">
-                {`${l.at.slice(9, 11)}:${l.at.slice(11, 13)} ${l.from}→${l.to} ${l.subject}`}
-              </Text>
-            ))}
 
             <Text bold>戦況板</Text>
             <Box overflowY="scroll" flexDirection="column">

@@ -3,16 +3,16 @@ set -euo pipefail
 
 usage() {
   echo "usage: shogun-ask <question> <option> <option> [option...]   (2-9 options)" >&2
-  echo "       shogun-ask --request <request>   (asks the lord to do something; answered 済んだ / できない)" >&2
+  echo "       shogun-ask --request <request>   (asks the lord to do something; answered 完了 / できない)" >&2
 }
 
-# 判断（選択肢から選ぶ）と依頼（殿にやってもらう）。依頼の選択肢は「済んだ」「できない」に決まっている
+# 判断（選択肢から選ぶ）と依頼（殿にやってもらう）。依頼の選択肢は「完了」「できない」に決まっている
 KIND=decision
 if [[ "${1:-}" == --request ]]; then
   KIND=request
   shift
   [[ $# -eq 1 && -n "$1" ]] || { usage; exit 2; }
-  set -- "$1" 済んだ できない
+  set -- "$1" 完了 できない
 fi
 [[ $# -ge 3 && $# -le 10 ]] || { usage; exit 2; }
 : "${SHOGUN_AGENT:?shogun-ask: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"

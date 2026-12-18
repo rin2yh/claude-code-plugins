@@ -12,7 +12,7 @@ export type Agent = {
 
 export type Decision = {
   id: string
-  /** decision: 選択肢から選ぶ判断。request: 殿にやってもらう依頼（済んだ / できない）。古い記録にはない */
+  /** decision: 選択肢から選ぶ判断。request: 殿にやってもらう依頼（完了 / できない）。古い記録にはない */
   kind?: 'decision' | 'request'
   from: string
   at: string
@@ -44,6 +44,8 @@ declare module 'claude-code' {
       session: string | null
       snapshot: Shaped<Snapshot | null>
       error: string | null
+      /** 殿が答えを押し、shogun-answer が終わるのを待っている判断・依頼の ID */
+      answering: string[]
     }
   }
 }
