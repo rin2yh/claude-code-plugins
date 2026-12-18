@@ -276,12 +276,17 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
     // 節の見出しは罫線に載せて区切る。線は残りの幅に一行だけ見せ、溢れた分は折り返して隠す。
-    // 切り詰め（wrap="truncate-end" や "clip"）だと端末は端に … を出すので使わない
+    // 切り詰め（wrap="truncate-end" や "clip"）だと端末は端に … を出すので使わない。
+    // 線の Box は幅 0 から伸ばし、見出しは縮めない。でないと長い線に押されて見出しが折り返される
     const heading = (title: string, first = false) => (
       <Box flexDirection="row" marginTop={first ? 0 : 1}>
-        <Text dimColor>{'── '}</Text>
-        <Text bold>{title}</Text>
-        <Box flexGrow={1} flexShrink={1} height={1} overflow="hidden" paddingLeft={1}>
+        <Box flexShrink={0}>
+          <Text>
+            <Text dimColor>{'── '}</Text>
+            <Text bold>{title}</Text>
+          </Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1} width={0} height={1} overflow="hidden" paddingLeft={1}>
           <Text dimColor>{'─'.repeat(e.props.bodyColumns)}</Text>
         </Box>
       </Box>
