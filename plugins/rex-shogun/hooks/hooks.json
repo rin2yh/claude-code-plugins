@@ -1,5 +1,6 @@
 {
-  "description": "rex-shogun: remind an agent of unread messages when its turn ends or a prompt arrives",
+  "description": "rex-shogun: remind an agent of unread messages when its turn ends or a prompt arrives, and draw the lord's war-room pane",
+  "modules": ["./pane.tsx"],
   "hooks": {
     "Stop": [
       {

@@ -4,13 +4,15 @@ set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/../lib/shogun-session.sh"
 
 usage() {
-  echo "usage: shogun-status [-s SESSION]" >&2
+  echo "usage: shogun-status [-s SESSION] [--json]" >&2
 }
 
 SESSION="${SHOGUN_SESSION:-shogun}"
+JSON=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -s) SESSION="$2"; shift 2 ;;
+    --json) JSON=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
@@ -30,8 +32,47 @@ model_of() {
   awk -F'\t' -v a="$1" -v f="$2" '$1 == a { print $f; found = 1 } END { if (!found) print "-" }' "$DIR/models" 2>/dev/null || echo "-"
 }
 
-printf '%-10s %-6s %-6s %-24s %s\n' AGENT STATE UNREAD MODEL MAX_BLOOM
 shopt -s nullglob
+
+# 直近の書状。ファイル名が送った時刻で始まるので、名前の逆順で新しい順になる
+recent_letters() {
+  local f to rest
+  for f in "$DIR/inbox"/*/*.md "$DIR/inbox"/*/read/*.md; do
+    rest="${f#"$DIR/inbox/"}"
+    to="${rest%%/*}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "${f##*/}" "$to" \
+      "$(awk -F': ' 'NR == 1 { print $2; exit }' "$f")" \
+      "$(awk 'NR > 3 && NF { print; exit }' "$f")" \
+      "$([[ "$rest" == */read/* ]] && echo false || echo true)"
+  done | sort -r | head -n 8
+}
+
+# 殿の判断を待っている事柄。古い順
+pending_decisions() {
+  local files=("$DIR/decisions"/*.json)
+  if [[ ${#files[@]} -eq 0 ]]; then echo '[]'; return; fi
+  jq -s 'map(select(.answer == null)) | sort_by(.id)' "${files[@]}"
+}
+
+if [[ "$JSON" -eq 1 ]]; then
+  for a in "${agents[@]}"; do
+    unread=("$DIR/inbox/$a"/*.md)
+    if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
+    jq -n --arg agent "$a" --arg state "$state" --argjson unread "${#unread[@]}" \
+      --arg model "$(model_of "$a" 2)" --arg max_bloom "$(model_of "$a" 3)" \
+      '{agent: $agent, state: $state, unread: $unread, model: $model, max_bloom: $max_bloom}'
+  done | jq -s \
+    --arg session "$SESSION" --arg dir "$DIR" \
+    --rawfile dashboard "$DIR/dashboard.md" \
+    --argjson decisions "$(pending_decisions)" \
+    --argjson letters "$(recent_letters | jq -R -s '
+      split("\n") | map(select(. != "") | split("\t")
+        | {at: .[0][0:15], to: .[1], from: .[2], subject: .[3], unread: (.[4] == "true")})')" \
+    '{session: $session, dir: $dir, agents: ., dashboard: $dashboard, decisions: $decisions, letters: $letters}'
+  exit 0
+fi
+
+printf '%-10s %-6s %-6s %-24s %s\n' AGENT STATE UNREAD MODEL MAX_BLOOM
 for a in "${agents[@]}"; do
   unread=("$DIR/inbox/$a"/*.md)
   if grep -qx "$a" <<<"$LIVE"; then state=up; else state=down; fi
