@@ -46,6 +46,7 @@ rin2yh の汎用 Claude Code スキル・ルールをまとめた [プラグイ�
 /rex-shogun:deploy -n 3                # 将軍・家老・軍師・足軽 3 人で出陣
 /rex-shogun:status                     # 生死・未読数・戦況板を確認
 /rex-shogun:retreat --purge            # セッションを終了し、書状と戦況板も削除
+/shogun-pane                           # 戦況ペインを開閉する（ベータ版。出陣時は自動で開く）
 ```
 
 役割、オプション、書状の届け方は [plugins/rex-shogun/README.md](plugins/rex-shogun/README.md) を参照してください。

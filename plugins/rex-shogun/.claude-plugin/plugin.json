@@ -8,5 +8,6 @@
   "homepage": "https://github.com/rin2yh/claude-code-plugins",
   "repository": "https://github.com/rin2yh/claude-code-plugins",
   "license": "MIT",
-  "keywords": ["rex", "multi-agent", "orchestration", "japanese"]
+  "keywords": ["rex", "multi-agent", "orchestration", "japanese"],
+  "types": "./types/index.d.ts"
 }

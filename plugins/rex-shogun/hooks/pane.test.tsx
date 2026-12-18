@@ -1,0 +1,97 @@
+import { expect, test } from 'claude-code/testing'
+
+const SNAPSHOT = {
+  session: 'shogun',
+  dir: '/state/rex-shogun/shogun',
+  agents: [
+    { agent: 'shogun', state: 'up', unread: 0, model: 'opus', max_bloom: '-' },
+    { agent: 'ashigaru1', state: 'down', unread: 2, model: 'haiku', max_bloom: '3' },
+  ],
+  dashboard: '# 戦況\n\n- 調査中\n',
+  decisions: [
+    {
+      id: '20261218T100000-1',
+      from: 'shogun',
+      at: '2026-12-18T10:00:00+0900',
+      question: 'DB を消してよいか',
+      options: ['消す', '残す'],
+      answer: null,
+    },
+  ],
+  letters: [{ at: '20261218T110000', to: 'shogun', from: 'karo', subject: '報告: 完了', unread: true }],
+}
+
+const PANE = {
+  plugin: 'rex-shogun',
+  component: 'Pane',
+  requestId: 'shogun',
+  props: {
+    title: '戦況 shogun (beta)',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+test('出陣するとペインが開き、判断を押すと shogun-answer に渡る', async ($, on) => {
+  const runs: string[][] = []
+  on('command.register', () => ({ value: { command: 'shogun-pane' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', (_, e) => {
+    runs.push(e.argv.map(a => a.replace(/^.*\/bin\//, '')))
+    const isStatus = e.argv[0]?.endsWith('shogun-status')
+    return {
+      value: { exitCode: 0, stdout: isStatus ? JSON.stringify(SNAPSHOT) : 'sent: tono -> shogun', stderr: '' },
+    }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy -n 3' })
+  expect(runs[0]).toEqual(['shogun-status', '-s', 'shogun', '--json'])
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /DB を消してよいか/ }))?.text).toContain('DB を消してよいか')
+    expect(await ui.find({ type: 'Text', text: /karo→shogun 報告: 完了/ })).toBeDefined()
+    await ui.unmount()
+  }
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: '20261218T100000-1-2' })
+  expect(runs).toContainEqual(['shogun-answer', '-s', 'shogun', '20261218T100000-1', '2'])
+  await ui.unmount()
+})
+
+test('-s を付けた出陣はその隊列を見る', async ($, on) => {
+  const runs: string[][] = []
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    return { value: { exitCode: 1, stdout: '', stderr: 'no state' } }
+  })
+
+  await $.tool.call({ tool: 'Bash', command: 'cd /work && shogun-deploy -n 2 -s ikusa -- --model opus' })
+  expect(runs[0]?.slice(1)).toEqual(['-s', 'ikusa', '--json'])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /no state/ }))?.text).toBe('no state')
+  await ui.unmount()
+})
+
+test('shogun-deploy 以外の Bash ではペインを開かない', async ($, on) => {
+  let opened = 0
+  on('ui.open', () => {
+    opened++
+    return { value: { isPlaced: true } }
+  })
+  on('tool.call', () => ({ result: {} }))
+
+  await $.tool.call({ tool: 'Bash', command: 'shogun-status' })
+  expect(opened).toBe(0)
+})
