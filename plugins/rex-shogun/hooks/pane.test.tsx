@@ -646,7 +646,7 @@ test('quipOf: britannia の名のある者だけが、たまにその人の語�
   const spoken = said.filter((x): x is string => x !== null)
   expect(spoken.length).toBeGreaterThan(0)
   expect(spoken.length).toBeLessThan(slots.length / 2)
-  for (const x of spoken) expect(x).toMatch(/^ジェレミア「.+」$/)
+  for (const x of spoken) expect(x).toMatch(/^「.+」$/)
   const at = said.findIndex(x => x !== null)
   expect(quipOf('britannia', 'karo', 'working', at)).toBe(said[at] ?? null)
 
@@ -658,9 +658,9 @@ test('quipOf: britannia の名のある者だけが、たまにその人の語�
     expect(quipOf('britannia', 'karo', '-', i)).toBe(null)
   }
   const idle = slots.map(i => quipOf('britannia', 'gunshi', 'done', i)).find(x => x !== null)
-  expect(idle).toMatch(/^シュナイゼル「.+」$/)
+  expect(idle).toMatch(/^「.+」$/)
   const blocked = slots.map(i => quipOf('britannia', 'shogun', 'blocked', i)).find(x => x !== null)
-  expect(blocked).toMatch(/^ゼロ「.+」$/)
+  expect(blocked).toMatch(/^「.+」$/)
 })
 
 test('displayName: テーマの呼び名に ID を括弧で添え、全角を 2 桁として揃える', () => {
