@@ -20,6 +20,7 @@ const answering = atom({ plugin: 'rex-shogun', key: 'answering' } as const, [])
 const told = atom({ plugin: 'rex-shogun', key: 'told' } as const, [])
 const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
 const expandedOrders = atom({ plugin: 'rex-shogun', key: 'expandedOrders' } as const, null)
+const showOldOrders = atom({ plugin: 'rex-shogun', key: 'showOldOrders' } as const, false)
 const orderDraft = atom({ plugin: 'rex-shogun', key: 'orderDraft' } as const, '')
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
@@ -170,9 +171,12 @@ export const activityLabel = (activity: string | undefined): { text: string; col
   }
 }
 
-// 進行中の陣で開いているもの。既定では先頭の一つだけ開き、殿が開け閉めした陣はその通りにする（いくつ開いてもよい）
-export const openOrders = (names: string[], toggled: Record<string, boolean> | null): string[] =>
-  names.filter((n, i) => toggled?.[n] ?? i === 0)
+// 開いている陣。進行中の陣は既定で先頭の一つだけ開き、完了した陣は既定で畳む。
+// 殿が開け閉めした陣はその通りにする（いくつ開いてもよい）
+export const openOrders = (orders: Order[], toggled: Record<string, boolean> | null): string[] => {
+  const first = orders.find(o => !o.done)?.name
+  return orders.filter(o => toggled?.[o.name] ?? o.name === first).map(o => o.name)
+}
 
 // 将軍からの判断・依頼は一度に一件だけ開く。null なら先頭を開き、'' なら全部畳む。
 // 開いていた件が片付いて消えたら、先頭を開く
@@ -217,6 +221,10 @@ async function copy($: EngineInterface, text: string, surface: RenderSurface) {
 
 async function toggle($: EngineInterface, id: string, isOpen: boolean) {
   await update($, expanded, () => (isOpen ? '' : id))
+}
+
+async function toggleOldOrders($: EngineInterface) {
+  await update($, showOldOrders, prev => !prev)
 }
 
 async function toggleOrder($: EngineInterface, name: string, isOpen: boolean) {
@@ -390,11 +398,10 @@ export const register: Register = on => {
     const hidden = await read($, answering)
     const draft = await read($, orderDraft)
     const board = splitOrders(snap?.dashboard ?? '')
-    const orders = board.orders && foldOrders(board.orders)
-    const openedOrders = openOrders(
-      orders?.shown.filter(o => !o.done).map(o => o.name) ?? [],
-      await read($, expandedOrders),
-    )
+    const showOld = await read($, showOldOrders)
+    const orders = board.orders && foldOrders(board.orders, showOld ? Infinity : 3)
+    const hiddenOld = board.orders ? foldOrders(board.orders).hidden : 0
+    const openedOrders = openOrders(orders?.shown ?? [], await read($, expandedOrders))
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
@@ -542,29 +549,40 @@ export const register: Register = on => {
                 <Box flexDirection="column" marginBottom={1}>
                   <Text bold>下命</Text>
                   {orders.shown.map(o =>
-                    o.done ? (
-                      <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
-                    ) : !openedOrders.includes(o.name) ? (
+                    !openedOrders.includes(o.name) ? (
                       <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
                         <Box>
-                          <Text wrap="truncate-end">
-                            {'▸ '}
-                            <Text bold color="yellow">
-                              {o.name}
+                          {o.done ? (
+                            <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
+                          ) : (
+                            <Text wrap="truncate-end">
+                              {'▸ '}
+                              <Text bold color="yellow">
+                                {o.name}
+                              </Text>
+                              {`  ${o.items.join('、')}`}
                             </Text>
-                            {`  ${o.items.join('、')}`}
-                          </Text>
+                          )}
                         </Box>
                       </Button>
                     ) : (
-                      <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
+                      <Box
+                        flexDirection="column"
+                        borderStyle="round"
+                        borderColor={o.done ? 'gray' : 'yellow'}
+                        paddingX={1}
+                      >
                         <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
                           <Box>
-                            <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+                            {o.done ? (
+                              <Text dimColor>{`✓ ${o.name}`}</Text>
+                            ) : (
+                              <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+                            )}
                           </Box>
                         </Button>
                         {o.items.map(item => (
-                          <Text>{`・${item}`}</Text>
+                          <Text dimColor={o.done}>{`・${item}`}</Text>
                         ))}
                         {o.notes.map(note => (
                           <Text dimColor>{note}</Text>
@@ -572,7 +590,15 @@ export const register: Register = on => {
                       </Box>
                     ),
                   )}
-                  {orders.hidden > 0 && <Text dimColor>{`✓ ほか完了 ${orders.hidden} 陣`}</Text>}
+                  {hiddenOld > 0 && (
+                    <Button key="orders-old-toggle" onPress={() => toggleOldOrders($)}>
+                      <Box>
+                        <Text dimColor>
+                          {showOld ? `▾ 古い完了 ${hiddenOld} 陣を畳む` : `▸ ほか完了 ${hiddenOld} 陣（押すと見る）`}
+                        </Text>
+                      </Box>
+                    </Button>
+                  )}
                 </Box>
               )}
               <Markdown text={tablesToLists(board.rest)} />

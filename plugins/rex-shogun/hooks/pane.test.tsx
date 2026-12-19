@@ -173,6 +173,39 @@ test('進行中の陣は先頭だけ開いて始まり、見出しを押すと�
   await ui.unmount()
 })
 
+test('古い完了の陣は畳んであり、押すと全部出る。完了の陣も押すと中身を開ける', async ($, on) => {
+  const dashboard = [
+    '## 下命',
+    '【第5陣】E。',
+    '【第4陣・完了】D。',
+    '【第3陣・完了】C。',
+    '【第2陣・完了】B。',
+    '【第1陣・完了】A を直す。条件あり。',
+  ].join('\n')
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ ...SNAPSHOT, dashboard }), stderr: '' } }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', key: 'order-第1陣-toggle' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /ほか完了 1 陣/ })).toBeDefined()
+
+  await ui.press({ key: 'orders-old-toggle' })
+  expect(await ui.find({ type: 'Button', key: 'order-第1陣-toggle' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeUndefined()
+
+  await ui.press({ key: 'order-第1陣-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・A を直す' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '条件あり' })).toBeDefined()
+
+  await ui.press({ key: 'orders-old-toggle' })
+  expect(await ui.find({ type: 'Button', key: 'order-第1陣-toggle' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /ほか完了 1 陣/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('一番上の入力欄から、将軍へ新しい依頼を送れる', async ($, on) => {
   const runs: string[][] = []
   const seen: (readonly string[] | undefined)[] = []
@@ -486,9 +519,11 @@ test('commandLabel: 複数行のコマンドは一行目と残りの行数にす
   expect(commandLabel('cd app\npnpm i\npnpm dev')).toBe('cd app …（ほか 2 行）')
 })
 
-test('進行中の陣は既定で先頭だけ開き、開け閉めした陣はいくつでもその通りにする', () => {
-  expect(openOrders(['a', 'b', 'c'], null)).toEqual(['a'])
-  expect(openOrders(['a', 'b', 'c'], { b: true, c: true })).toEqual(['a', 'b', 'c'])
-  expect(openOrders(['a', 'b'], { a: false })).toEqual([])
+test('進行中の陣は既定で先頭だけ開き、完了した陣は畳む。開け閉めした陣はいくつでもその通りにする', () => {
+  const o = (name: string, done = false) => ({ name, done, items: [], notes: [] })
+  expect(openOrders([o('x', true), o('a'), o('b'), o('c')], null)).toEqual(['a'])
+  expect(openOrders([o('a'), o('b'), o('c')], { b: true, c: true })).toEqual(['a', 'b', 'c'])
+  expect(openOrders([o('a'), o('b')], { a: false })).toEqual([])
+  expect(openOrders([o('a'), o('x', true)], { x: true })).toEqual(['a', 'x'])
   expect(openOrders([], { a: true })).toEqual([])
 })
