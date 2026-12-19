@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import {
   commandLabel,
   commandsIn,
+  deployedSession,
   foldOrders,
   openDecision,
   openOrders,
@@ -11,6 +12,7 @@ import {
   splitOrders,
   splitQuestion,
   tablesToLists,
+  wordsOf,
 } from './pane'
 
 // ペインは状態の読み込みを待たずに開くので、読み終わるまで数周回す
@@ -584,4 +586,50 @@ test('進行中の陣は既定で先頭だけ開き、完了した陣は畳む�
   expect(openOrders([o('a'), o('b')], { a: false })).toEqual([])
   expect(openOrders([o('a'), o('x', true)], { x: true })).toEqual(['a', 'x'])
   expect(openOrders([], { a: true })).toEqual([])
+})
+
+test('deployedSession: -s がなければテーマの既定の名前になる', () => {
+  expect(deployedSession('shogun-deploy -n 3')).toBe('shogun')
+  expect(deployedSession('shogun-deploy --theme britannia')).toBe('britannia')
+  expect(deployedSession('shogun-deploy --theme shogun')).toBe('shogun')
+  expect(deployedSession('shogun-deploy --theme britannia -s geass')).toBe('geass')
+  expect(deployedSession('ls; bin/shogun-deploy -s war')).toBe('war')
+  expect(deployedSession('shogun-status')).toBe(null)
+})
+
+test('wordsOf: テーマごとの呼び名を返し、知らないテーマは和風にする', () => {
+  expect(wordsOf('britannia')).toEqual({ leader: 'ゼロ', board: '戦略図', orders: '勅命' })
+  expect(wordsOf('shogun').leader).toBe('将軍')
+  expect(wordsOf(undefined).board).toBe('戦況板')
+  expect(wordsOf('unknown').orders).toBe('下命')
+})
+
+test('britannia の隊列では、ペインの呼び名がゼロ・戦略図・勅命になる', async ($, on) => {
+  const runs: string[][] = []
+  on('command.register', () => ({ value: { command: 'shogun-pane' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', (_, e) => {
+    runs.push(e.argv.map(a => a.replace(/^.*\/bin\//, '')))
+    const snap = {
+      ...SNAPSHOT,
+      session: 'britannia',
+      theme: 'britannia',
+      dashboard: '# 戦況\n\n## 下命\n【第1陣】A を直す。\n',
+    }
+    return { value: { exitCode: 0, stdout: JSON.stringify(snap), stderr: '' } }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy --theme britannia' })
+  await loaded()
+  expect(runs[0]).toEqual(['shogun-status', '-s', 'britannia', '--json'])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /ゼロからの依頼/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /戦略図/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '勅命' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /将軍からの依頼/ })).toBeUndefined()
+  await ui.unmount()
 })

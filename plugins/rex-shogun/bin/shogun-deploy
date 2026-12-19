@@ -7,7 +7,8 @@ usage() {
   cat >&2 <<'USAGE'
 usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-m MODELS]
                      [--shogun-model MODEL] [--karo-model MODEL]
-                     [--gunshi-model MODEL | --no-gunshi] [-- CLAUDE_ARGS...]
+                     [--gunshi-model MODEL | --no-gunshi] [--theme THEME]
+                     [-- CLAUDE_ARGS...]
 
   -n ASHIGARU          number of ashigaru (1-8, default 3)
   -s SESSION           Rex session label (default shogun)
@@ -17,13 +18,17 @@ usage: shogun-deploy [-n ASHIGARU] [-s SESSION] [-m MODELS]
   --karo-model MODEL   model for karo
   --gunshi-model MODEL model for gunshi
   --no-gunshi          deploy without gunshi (karo analyzes and reviews by itself)
+  --theme THEME        shogun (default) or britannia. britannia renames the session
+                       (default britannia) and windows (avalon / frontline), and the
+                       agents speak as the Britannian emperor's army
 
 MAX_BLOOM defaults: *haiku* = 3, *sonnet* = 5, *opus* = 6, others = 6
 USAGE
 }
 
 ASHIGARU=3
-SESSION=shogun
+SESSION=""
+THEME=shogun
 ASHIGARU_MODELS=""
 SHOGUN_MODEL=""
 KARO_MODEL=""
@@ -38,6 +43,7 @@ while [[ $# -gt 0 ]]; do
     --karo-model) KARO_MODEL="$2"; shift 2 ;;
     --gunshi-model) GUNSHI_MODEL="$2"; shift 2 ;;
     --no-gunshi) GUNSHI=0; shift ;;
+    --theme) THEME="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
     *) usage; exit 2 ;;
@@ -50,6 +56,13 @@ die() {
 }
 
 [[ "$ASHIGARU" =~ ^[1-8]$ ]] || die "ASHIGARU must be 1-8"
+# テーマごとの既定のセッション名と、将軍のウィンドウ（本陣）・残りのウィンドウ（陣地）の名前
+case "$THEME" in
+  shogun) DEFAULT_SESSION=shogun; HONJIN=honjin; JINCHI=jinchi ;;
+  britannia) DEFAULT_SESSION=britannia; HONJIN=avalon; JINCHI=frontline ;;
+  *) die "THEME must be shogun or britannia: $THEME" ;;
+esac
+SESSION="${SESSION:-$DEFAULT_SESSION}"
 check_session_label "$SESSION"
 
 default_bloom() {
@@ -140,6 +153,7 @@ fi
 mkdir -p "$DIR/inbox"
 WORKDIR="$PWD"
 printf '%s\n' "$WORKDIR" > "$DIR/workdir"
+printf '%s\n' "$THEME" > "$DIR/theme"
 printf '# 戦況\n\n家老が更新する。\n' > "$DIR/dashboard.md"
 {
   printf 'shogun\t%s\t-\n' "${SHOGUN_MODEL:--}"
@@ -155,7 +169,7 @@ SETTINGS="$(printf '{"permissions":{"allow":["Read(/%s/**)","Edit(/%s/**)","Writ
 
 set_opts() {
   local agent="$1" model="$2"
-  OPTS=(--env "SHOGUN_AGENT=$agent" --env "SHOGUN_SESSION=$SESSION" --env "SHOGUN_DIR=$DIR")
+  OPTS=(--env "SHOGUN_AGENT=$agent" --env "SHOGUN_SESSION=$SESSION" --env "SHOGUN_DIR=$DIR" --env "SHOGUN_THEME=$THEME")
   CMD=("$CLAUDE_BIN" ${USER_ARGS[@]+"${USER_ARGS[@]}"} --settings "$SETTINGS")
   if [[ -n "$model" && "$model" != "-" ]]; then
     CMD+=(--model "$model")
@@ -185,7 +199,7 @@ abort_deploy() {
 }
 trap abort_deploy EXIT
 
-NEW_JSON="$(rex new "$SESSION" --window honjin --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}")"
+NEW_JSON="$(rex new "$SESSION" --window "$HONJIN" --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}")"
 CREATED=1
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$NEW_JSON")"
 SHOGUN_BLOCK="$(first_block <<<"$NEW_JSON")"
@@ -194,7 +208,7 @@ printf '%s\n' "$SESSION_ID" > "$DIR/session_id"
 rex block rename -s "$SESSION_ID" "$SHOGUN_BLOCK" shogun
 
 set_opts karo "$KARO_MODEL"
-KARO_BLOCK="$(rex window new -s "$SESSION_ID" jinchi --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
+KARO_BLOCK="$(rex window new -s "$SESSION_ID" "$JINCHI" --focus=false --cwd "$WORKDIR" --json "${OPTS[@]}" -- "${CMD[@]}" | first_block)"
 [[ -n "$KARO_BLOCK" ]] || { echo "shogun-deploy: unexpected output from rex window new" >&2; exit 1; }
 rex block rename -s "$SESSION_ID" "$KARO_BLOCK" karo
 
@@ -223,5 +237,6 @@ fi
 DEPLOYED=1
 echo "session: $SESSION"
 echo "state:   $DIR"
+echo "theme:   $THEME (windows: $HONJIN, $JINCHI)"
 echo
 column -t -s $'\t' < <(printf 'AGENT\tMODEL\tMAX_BLOOM\n'; cat "$DIR/models")

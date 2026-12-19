@@ -32,6 +32,8 @@ export type Letter = {
 export type Snapshot = {
   session: string
   dir: string
+  /** 出陣時のテーマ（shogun / britannia）。古い隊列の記録にはない */
+  theme?: string
   agents: Agent[]
   dashboard: string
   decisions: Decision[]

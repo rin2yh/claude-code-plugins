@@ -49,13 +49,23 @@ const orderTyped = atom({ plugin: 'rex-shogun', key: 'orderTyped' } as const, ''
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
-// shogun-deploy の引数から隊列の名前を取る。-s がなければ既定の shogun
+// shogun-deploy の引数から隊列の名前を取る。-s がなければテーマの既定（britannia なら britannia、ほかは shogun）
 export const deployedSession = (command: string): string | null => {
   const m = /(?:^|[\s;&|/])shogun-deploy\b([^;&|\n]*)/.exec(command)
-  const s = m ? /(?:^|\s)-s\s+(\S+)/.exec(m[1] ?? '') : null
   if (!m) return null
-  return s?.[1] ?? 'shogun'
+  const args = m[1] ?? ''
+  const s = /(?:^|\s)-s\s+(\S+)/.exec(args)
+  if (s?.[1]) return s[1]
+  return /(?:^|\s)--theme\s+britannia(?:\s|$)/.test(args) ? 'britannia' : 'shogun'
 }
+
+// ペインに出す呼び名。隊列のテーマ（shogun-status の theme）ごとに変える。知らないテーマは和風
+type Words = { leader: string; board: string; orders: string }
+const WORDS: Record<string, Words> = {
+  shogun: { leader: '将軍', board: '戦況板', orders: '下命' },
+  britannia: { leader: 'ゼロ', board: '戦略図', orders: '勅命' },
+}
+export const wordsOf = (theme: string | undefined): Words => WORDS[theme ?? ''] ?? WORDS.shogun
 
 const cells = (line: string): string[] =>
   line
@@ -451,6 +461,7 @@ export const register: Register = on => {
       await read($, expandedOrders),
     )
     const boardCommands = commandsIn(snap?.dashboard ?? '')
+    const words = wordsOf(snap?.theme)
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
       decisions.map(d => d.id),
@@ -517,14 +528,14 @@ export const register: Register = on => {
                   rows={orderRows(typed, e.props.bodyColumns)}
                   value={draft}
                   onInput={v => update($, orderTyped, () => v)}
-                  placeholder="将軍に伝えることを書き、Enter で送る"
+                  placeholder={`${words.leader}に伝えることを書き、Enter で送る`}
                   submitLabel="送る"
                   onSubmit={v => order($, snap.session, v)}
                 />
               </Box>
             </Box>
 
-            {heading(`将軍からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
+            {heading(`${words.leader}からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
@@ -636,11 +647,11 @@ export const register: Register = on => {
               )
             })}
 
-            {heading('戦況板')}
+            {heading(words.board)}
             <Box overflowY="scroll" flexDirection="column">
               {orders && (
                 <Box flexDirection="column" marginBottom={1}>
-                  <Text bold>下命</Text>
+                  <Text bold>{words.orders}</Text>
                   {orders.shown.map(orderRow)}
                   {hiddenOld > 0 && (
                     <Button key="orders-old-toggle" onPress={() => toggleOldOrders($)}>

@@ -18,7 +18,7 @@ Rex のセッション 1 つに、将軍・家老・軍師・足軽 N 人の Cla
 ## 1. 自分の役割を確かめる
 
 ```bash
-printenv SHOGUN_AGENT SHOGUN_SESSION SHOGUN_DIR
+printenv SHOGUN_AGENT SHOGUN_SESSION SHOGUN_DIR SHOGUN_THEME
 ```
 
 - `SHOGUN_AGENT` が空なら、隊列の外で呼ばれている。その旨をユーザーに伝えて終わる
@@ -27,6 +27,7 @@ printenv SHOGUN_AGENT SHOGUN_SESSION SHOGUN_DIR
   - `karo` → [references/karo.md](references/karo.md)
   - `gunshi` → [references/gunshi.md](references/gunshi.md)
   - `ashigaru1`〜`ashigaru8` → [references/ashigaru.md](references/ashigaru.md)
+- `SHOGUN_THEME` が `britannia` なら、[references/themes/britannia.md](references/themes/britannia.md) も読み、呼び名と口調をそれに合わせる。空か `shogun` なら和風のまま
 
 指示書を読んだら、役割名を一言名乗って待機する。待機中にループや sleep で inbox を見張ってはならない。書状が届くと、送り主のスクリプトが自分の入力欄に「shogun-inbox を実行して読め」と打ち込んでくれる。
 
