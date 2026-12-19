@@ -73,7 +73,12 @@ state_of() {
     | jq -r '.records[0].state // "-"' 2>/dev/null || echo -
 }
 
+# 殿のペインでは戦況ペインの入力欄がキーを取っていることがあり、そのまま打つと
+# /reload-plugins が将軍への依頼として送られてしまう。先に Esc で入力をプロンプトへ戻す
 type_in() {
+  if [[ "${4:-}" == caller* ]]; then
+    rex send-key -s "$1" -b "$2" escape && sleep 0.3
+  fi
   rex send -s "$1" -b "$2" "$3" && sleep 0.3 && rex send-key -s "$1" -b "$2" enter
 }
 
@@ -90,10 +95,10 @@ while [[ ${#targets[@]} -gt 0 && $SECONDS -lt $end ]]; do
       continue
     fi
     if [[ "$step" == 2 ]]; then
-      type_in "$s" "$b" "$REREAD_MSG" && echo "$name: told to reread $(date +%T)"
+      type_in "$s" "$b" "$REREAD_MSG" "$name" && echo "$name: told to reread $(date +%T)"
       continue
     fi
-    type_in "$s" "$b" /reload-plugins && echo "$name: reloaded $(date +%T)"
+    type_in "$s" "$b" /reload-plugins "$name" && echo "$name: reloaded $(date +%T)"
     # 再読み込みが済むのを待ってから、読み直しを打つ
     [[ "$step" == 1 ]] && next+=("$s $b $name 2")
   done
