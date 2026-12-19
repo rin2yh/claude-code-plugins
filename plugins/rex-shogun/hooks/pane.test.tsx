@@ -175,6 +175,36 @@ test('進行中の陣は先頭だけ開いて始まり、見出しを押すと�
   await ui.unmount()
 })
 
+test('常設・運用の決まりごとは下命と分けて「常設の方針」に畳んで出し、押すと開く', async ($, on) => {
+  const dashboard = [
+    '## 下命',
+    '【常設】気づいた改善は直す。',
+    '【第2陣】C を調べる。',
+    '【運用】拒否されたら家老が見る。',
+    '【常設】CI の検査は家老が足す。',
+  ].join('\n')
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify({ ...SNAPSHOT, dashboard }), stderr: '' } }))
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '常設の方針' })).toBeDefined()
+  // 先頭に常設があっても、既定で開くのは進行中の陣
+  expect(await ui.find({ type: 'Text', text: '・C を調べる' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '・気づいた改善は直す' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /・ 運用 {2}拒否されたら家老が見る/ })).toBeDefined()
+
+  // 同じ名前の 2 つ目は「常設 2」になり、別々に開け閉めできる
+  await ui.press({ key: 'order-常設-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・気づいた改善は直す' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '・CI の検査は家老が足す' })).toBeUndefined()
+  await ui.press({ key: 'order-常設 2-toggle' })
+  expect(await ui.find({ type: 'Text', text: '・CI の検査は家老が足す' })).toBeDefined()
+  await ui.unmount()
+})
+
 test('古い完了の陣は畳んであり、押すと全部出る。完了の陣も押すと中身を開ける', async ($, on) => {
   const dashboard = [
     '## 下命',
@@ -364,8 +394,9 @@ test('押した判断はすぐ消え、伝えられなければ戻る', async ($
 })
 
 test('完了した陣は新しい 3 つだけ見せ、残りは件数にする。進行中の陣は全部見せる', () => {
-  const o = (name: string, done: boolean) => ({ name, done, items: [], notes: [] })
+  const o = (name: string, done: boolean, standing = false) => ({ name, done, standing, items: [], notes: [] })
   const orders = [
+    o('常設', false, true),
     o('第7陣', false),
     o('第6陣', true),
     o('急ぎ', false),
@@ -378,7 +409,9 @@ test('完了した陣は新しい 3 つだけ見せ、残りは件数にする�
   const { shown, hidden } = foldOrders(orders)
   expect(shown.map(x => x.name)).toEqual(['第7陣', '第6陣', '急ぎ', '第5陣', '第4陣', '第2陣'])
   expect(hidden).toBe(2)
-  expect(foldOrders([o('第1陣', true)])).toEqual({ shown: [o('第1陣', true)], hidden: 0 })
+  // 常設・運用の決まりごとは陣と分けて standing に置く
+  expect(foldOrders(orders).standing.map(x => x.name)).toEqual(['常設'])
+  expect(foldOrders([o('第1陣', true)])).toEqual({ shown: [o('第1陣', true)], hidden: 0, standing: [] })
 })
 
 test('下命は陣ごとに、やることと添え書きに分ける', () => {
@@ -397,10 +430,17 @@ test('下命は陣ごとに、やることと添え書きに分ける', () => {
       {
         name: '第2陣',
         done: false,
+        standing: false,
         items: ['フォームのエラー表示（項目単位、全画面）', '#97 鍵を現行1本（案C）'],
         notes: ['CI 全 pass で auto-merge'],
       },
-      { name: '第1陣', done: true, items: ['wt の片付け', 'renovate.json に追記'], notes: ['force push 禁止'] },
+      {
+        name: '第1陣',
+        done: true,
+        standing: false,
+        items: ['wt の片付け', 'renovate.json に追記'],
+        notes: ['force push 禁止'],
+      },
     ],
     rest: ['', '## 任務', '- なし'].join('\n'),
   })

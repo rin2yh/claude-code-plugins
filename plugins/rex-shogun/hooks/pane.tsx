@@ -109,7 +109,11 @@ export const tablesToLists = (markdown: string): string => {
   return out.join('\n')
 }
 
-export type Order = { name: string; done: boolean; items: string[]; notes: string[] }
+// standing は【常設】【運用】のように、片付くことのない決まりごと
+export type Order = { name: string; done: boolean; standing: boolean; items: string[]; notes: string[] }
+
+const STANDING = /^(常設|運用)/
+const quiet = (o: Order): boolean => o.done || o.standing
 
 const OPEN = '（(「『[【'
 const CLOSE = '）)」』]】'
@@ -142,7 +146,7 @@ const parseOrder = (name: string, body: string): Order => {
     .map(x => x.trim())
     .filter(x => x !== '')
   const items = /[(（]1[)）]/.test(first) ? numbered : splitTop(first, /[、]/)
-  return { name: name.replace(DONE_SUFFIX, ''), done: isDone(name, body), items, notes }
+  return { name: name.replace(DONE_SUFFIX, ''), done: isDone(name, body), standing: STANDING.test(name), items, notes }
 }
 
 const DONE_SUFFIX = /[・:：\s]*(完了|済み?|見送り|取り下げ|中止)$/
@@ -152,11 +156,24 @@ const DONE_SUFFIX = /[・:：\s]*(完了|済み?|見送り|取り下げ|中止)$
 const isDone = (name: string, body: string): boolean =>
   /完了/.test(name) || DONE_SUFFIX.test(name) || /^\s*[✓✔✅]/.test(body) || /[(（]\s*完了/.test(body)
 
-// 完了した陣は先頭（新しい方）から keep 件だけ残し、残りは件数にする。進行中の陣はすべて残す
-export const foldOrders = (orders: Order[], keep = 3): { shown: Order[]; hidden: number } => {
+// 完了した陣は先頭（新しい方）から keep 件だけ残し、残りは件数にする。進行中の陣はすべて残す。
+// 常設・運用の決まりごとは陣と混ぜず standing に分ける（進行中の陣のようにずっと目立たせない）
+export const foldOrders = (orders: Order[], keep = 3): { shown: Order[]; hidden: number; standing: Order[] } => {
   let done = 0
-  const shown = orders.filter(o => !o.done || ++done <= keep)
-  return { shown, hidden: orders.length - shown.length }
+  const standing = orders.filter(o => o.standing && !o.done)
+  const rest = orders.filter(o => !standing.includes(o))
+  const shown = rest.filter(o => !o.done || ++done <= keep)
+  return { shown, hidden: rest.length - shown.length, standing }
+}
+
+// 【常設】が何行もあるように名前が重なると、開け閉めとボタンが混ざるので、2 つ目から「常設 2」と番号を振る
+const numberDuplicates = () => {
+  const seen = new Map<string, number>()
+  return (o: Order): Order => {
+    const n = (seen.get(o.name) ?? 0) + 1
+    seen.set(o.name, n)
+    return n === 1 ? o : { ...o, name: `${o.name} ${n}` }
+  }
 }
 
 // 戦況板の「## 下命」を陣ごとに切り出す。【…】で始まる行が 1 つもなければ切り出さない。
@@ -173,6 +190,7 @@ export const splitOrders = (markdown: string): { orders: Order[] | null; rest: s
     .map(l => /^\s*【([^】]+)】(.*)$/.exec(l))
     .filter((m): m is RegExpExecArray => m !== null)
     .map(m => parseOrder(m[1] ?? '', m[2] ?? ''))
+    .map(numberDuplicates())
   if (orders.length === 0) return { orders: null, rest: drop(lines).join('\n') }
   return { orders, rest: drop([...lines.slice(0, start), ...lines.slice(end)]).join('\n') }
 }
@@ -198,7 +216,7 @@ export const activityLabel = (activity: string | undefined): { text: string; col
 // 開いている陣。進行中の陣は既定で先頭の一つだけ開き、完了した陣は既定で畳む。
 // 殿が開け閉めした陣はその通りにする（いくつ開いてもよい）
 export const openOrders = (orders: Order[], toggled: Record<string, boolean> | null): string[] => {
-  const first = orders.find(o => !o.done)?.name
+  const first = orders.find(o => !o.done && !o.standing)?.name
   return orders.filter(o => toggled?.[o.name] ?? o.name === first).map(o => o.name)
 }
 
@@ -428,7 +446,10 @@ export const register: Register = on => {
     const showOld = await read($, showOldOrders)
     const orders = board.orders && foldOrders(board.orders, showOld ? Infinity : 3)
     const hiddenOld = board.orders ? foldOrders(board.orders).hidden : 0
-    const openedOrders = openOrders(orders?.shown ?? [], await read($, expandedOrders))
+    const openedOrders = openOrders(
+      [...(orders?.shown ?? []), ...(orders?.standing ?? [])],
+      await read($, expandedOrders),
+    )
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
@@ -437,6 +458,45 @@ export const register: Register = on => {
     )
     // shogun-ask を通さず確認ダイアログで止まっている者。押しても答えられないので、場所だけ知らせる
     const blocked = snap?.agents.filter(a => a.state === 'up' && a.activity === 'blocked') ?? []
+
+    // 下命の一行。畳んだ陣は 1 行、開いた陣は枠で囲んでやることを並べる。
+    // 常設・運用の決まりごとは完了の陣と同じく薄く出し、黄色で目立たせない
+    const orderRow = (o: Order) =>
+      !openedOrders.includes(o.name) ? (
+        <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
+          <Box>
+            {quiet(o) ? (
+              <Text dimColor wrap="truncate-end">{`${o.done ? '✓' : '・'} ${o.name}  ${o.items.join('、')}`}</Text>
+            ) : (
+              <Text wrap="truncate-end">
+                {'▸ '}
+                <Text bold color="yellow">
+                  {o.name}
+                </Text>
+                {`  ${o.items.join('、')}`}
+              </Text>
+            )}
+          </Box>
+        </Button>
+      ) : (
+        <Box flexDirection="column" borderStyle="round" borderColor={quiet(o) ? 'gray' : 'yellow'} paddingX={1}>
+          <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
+            <Box>
+              {quiet(o) ? (
+                <Text dimColor>{`${o.done ? '✓' : '▾'} ${o.name}`}</Text>
+              ) : (
+                <Text bold color="yellow">{`▾ ${o.name}`}</Text>
+              )}
+            </Box>
+          </Button>
+          {o.items.map(item => (
+            <Text dimColor={quiet(o)}>{`・${item}`}</Text>
+          ))}
+          {o.notes.map(note => (
+            <Text dimColor>{note}</Text>
+          ))}
+        </Box>
+      )
 
     return (
       <Box flexDirection="column">
@@ -581,48 +641,7 @@ export const register: Register = on => {
               {orders && (
                 <Box flexDirection="column" marginBottom={1}>
                   <Text bold>下命</Text>
-                  {orders.shown.map(o =>
-                    !openedOrders.includes(o.name) ? (
-                      <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, false)}>
-                        <Box>
-                          {o.done ? (
-                            <Text dimColor wrap="truncate-end">{`✓ ${o.name}  ${o.items.join('、')}`}</Text>
-                          ) : (
-                            <Text wrap="truncate-end">
-                              {'▸ '}
-                              <Text bold color="yellow">
-                                {o.name}
-                              </Text>
-                              {`  ${o.items.join('、')}`}
-                            </Text>
-                          )}
-                        </Box>
-                      </Button>
-                    ) : (
-                      <Box
-                        flexDirection="column"
-                        borderStyle="round"
-                        borderColor={o.done ? 'gray' : 'yellow'}
-                        paddingX={1}
-                      >
-                        <Button key={`order-${o.name}-toggle`} onPress={() => toggleOrder($, o.name, true)}>
-                          <Box>
-                            {o.done ? (
-                              <Text dimColor>{`✓ ${o.name}`}</Text>
-                            ) : (
-                              <Text bold color="yellow">{`▾ ${o.name}`}</Text>
-                            )}
-                          </Box>
-                        </Button>
-                        {o.items.map(item => (
-                          <Text dimColor={o.done}>{`・${item}`}</Text>
-                        ))}
-                        {o.notes.map(note => (
-                          <Text dimColor>{note}</Text>
-                        ))}
-                      </Box>
-                    ),
-                  )}
+                  {orders.shown.map(orderRow)}
                   {hiddenOld > 0 && (
                     <Button key="orders-old-toggle" onPress={() => toggleOldOrders($)}>
                       <Box>
@@ -632,6 +651,12 @@ export const register: Register = on => {
                       </Box>
                     </Button>
                   )}
+                </Box>
+              )}
+              {orders && orders.standing.length > 0 && (
+                <Box flexDirection="column" marginBottom={1}>
+                  <Text bold>常設の方針</Text>
+                  {orders.standing.map(orderRow)}
                 </Box>
               )}
               <Markdown text={tablesToLists(board.rest)} />
