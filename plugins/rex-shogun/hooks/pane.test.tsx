@@ -4,11 +4,13 @@ import {
   commandLabel,
   commandsIn,
   deployedSession,
+  displayName,
   foldOrders,
   openDecision,
   openOrders,
   orderRows,
   orderWidth,
+  padColumns,
   quipOf,
   splitOrders,
   splitQuestion,
@@ -107,8 +109,8 @@ test('出陣するとペインが開き、判断を押すと shogun-answer に�
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /DB を消してよいか/ }))?.text).toContain('DB を消してよいか')
     expect(await ui.find({ type: 'Text', text: /karo→shogun 報告: 完了/ })).toBeUndefined()
-    expect((await ui.find({ type: 'Text', text: /^● shogun/ }))?.text).toContain('待機 未読0')
-    expect((await ui.find({ type: 'Text', text: /^● karo/ }))?.text).toContain('作業中 未読0')
+    expect((await ui.find({ type: 'Text', text: /^● 将軍\(shogun\)/ }))?.text).toContain('待機 未読0')
+    expect((await ui.find({ type: 'Text', text: /^● 家老\(karo\)/ }))?.text).toContain('作業中 未読0')
     expect(await ui.find({ type: 'Text', text: '下命を分ける' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /gunshi が自分のペインで止まっている/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'answer: 策を選ぶ (A · B)' })).toBeDefined()
@@ -632,6 +634,7 @@ test('britannia の隊列では、ペインの呼び名がゼロ・戦略図・�
   expect(await ui.find({ type: 'Text', text: /戦略図/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '勅命' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /将軍からの依頼/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^● ジェレミア\(karo\)/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -658,4 +661,15 @@ test('quipOf: britannia の名のある者だけが、たまにその人の語�
   expect(idle).toMatch(/^シュナイゼル「.+」$/)
   const blocked = slots.map(i => quipOf('britannia', 'shogun', 'blocked', i)).find(x => x !== null)
   expect(blocked).toMatch(/^ゼロ「.+」$/)
+})
+
+test('displayName: テーマの呼び名に ID を括弧で添え、全角を 2 桁として揃える', () => {
+  expect(displayName(undefined, 'shogun')).toBe('将軍(shogun)')
+  expect(displayName('shogun', 'ashigaru2')).toBe('足軽2(ashigaru2)')
+  expect(displayName('britannia', 'karo')).toBe('ジェレミア(karo)')
+  expect(displayName('britannia', 'gunshi')).toBe('シュナイゼル(gunshi)')
+  expect(displayName('britannia', 'ashigaru1')).toBe('ブリタニア兵1(ashigaru1)')
+  expect(displayName('britannia', 'stranger')).toBe('stranger')
+  expect(padColumns('ゼロ(shogun)', 14)).toBe('ゼロ(shogun)  ')
+  expect(padColumns('long-name', 3)).toBe('long-name')
 })

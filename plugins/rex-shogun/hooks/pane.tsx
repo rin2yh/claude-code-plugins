@@ -67,6 +67,21 @@ const WORDS: Record<string, Words> = {
 }
 export const wordsOf = (theme: string | undefined): Words => WORDS[theme ?? ''] ?? WORDS.shogun
 
+// 顔ぶれに出す名前。テーマの呼び名に、書状の宛先に使う ID を括弧で添える（例: ジェレミア(karo)）
+const NAMES: Record<string, { fixed: Record<string, string>; ashigaru: string }> = {
+  shogun: { fixed: { shogun: '将軍', karo: '家老', gunshi: '軍師' }, ashigaru: '足軽' },
+  britannia: { fixed: { shogun: 'ゼロ', karo: 'ジェレミア', gunshi: 'シュナイゼル' }, ashigaru: 'ブリタニア兵' },
+}
+export const displayName = (theme: string | undefined, agent: string): string => {
+  const names = NAMES[theme ?? ''] ?? NAMES.shogun
+  const n = /^ashigaru(\d+)$/.exec(agent)?.[1]
+  const name = names?.fixed[agent] ?? (n ? `${names?.ashigaru}${n}` : undefined)
+  return name ? `${name}(${agent})` : agent
+}
+// 全角を 2 桁と数えて、width 桁まで空白で埋める
+export const padColumns = (text: string, width: number): string =>
+  text + ' '.repeat(Math.max(0, width - columnsOf(text)))
+
 const cells = (line: string): string[] =>
   line
     .trim()
@@ -517,6 +532,8 @@ export const register: Register = on => {
     const boardCommands = commandsIn(snap?.dashboard ?? '')
     const words = wordsOf(snap?.theme)
     const quipSlot = Math.floor(Date.now() / QUIP_SLOT_MS)
+    const agentNames = new Map((snap?.agents ?? []).map(a => [a.agent, displayName(snap?.theme, a.agent)]))
+    const nameWidth = Math.max(10, ...[...agentNames.values()].map(columnsOf))
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
       decisions.map(d => d.id),
@@ -681,7 +698,7 @@ export const register: Register = on => {
                     <Box flexShrink={0}>
                       <Text>
                         <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
-                        {` ${a.agent.padEnd(10)} `}
+                        {` ${padColumns(agentNames.get(a.agent) ?? a.agent, nameWidth)} `}
                         {act &&
                           (act.color ? (
                             <Text color={act.color}>{`${act.text} `}</Text>
