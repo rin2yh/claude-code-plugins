@@ -49,13 +49,23 @@ const orderTyped = atom({ plugin: 'rex-shogun', key: 'orderTyped' } as const, ''
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
-// shogun-deploy の引数から隊列の名前を取る。-s がなければ既定の shogun
+// shogun-deploy の引数から隊列の名前を取る。-s がなければテーマの既定（britannia なら britannia、ほかは shogun）
 export const deployedSession = (command: string): string | null => {
   const m = /(?:^|[\s;&|/])shogun-deploy\b([^;&|\n]*)/.exec(command)
-  const s = m ? /(?:^|\s)-s\s+(\S+)/.exec(m[1] ?? '') : null
   if (!m) return null
-  return s?.[1] ?? 'shogun'
+  const args = m[1] ?? ''
+  const s = /(?:^|\s)-s\s+(\S+)/.exec(args)
+  if (s?.[1]) return s[1]
+  return /(?:^|\s)--theme\s+britannia(?:\s|$)/.test(args) ? 'britannia' : 'shogun'
 }
+
+// ペインに出す呼び名。隊列のテーマ（shogun-status の theme）ごとに変える。知らないテーマは和風
+type Words = { leader: string; board: string; orders: string }
+const WORDS: Record<string, Words> = {
+  shogun: { leader: '将軍', board: '戦況板', orders: '下命' },
+  britannia: { leader: 'ゼロ', board: '戦略図', orders: '勅命' },
+}
+export const wordsOf = (theme: string | undefined): Words => WORDS[theme ?? ''] ?? WORDS.shogun
 
 const cells = (line: string): string[] =>
   line
@@ -196,6 +206,60 @@ export const splitOrders = (markdown: string): { orders: Order[] | null; rest: s
 }
 
 // Rex の program_status の state を、顔ぶれに出す言葉と色にする。知らない値は待機と同じ扱い
+// 名のある者が顔ぶれでたまに漏らす一言。テーマ → 役 → 動作状態（working / blocked / idle）。
+// 作品のセリフは引かず、その人物の語調で書いた短い言葉だけを置く
+type Quips = { name: string } & Partial<Record<'working' | 'blocked' | 'idle', string[]>>
+const QUIPS: Record<string, Record<string, Quips>> = {
+  britannia: {
+    shogun: {
+      name: 'ゼロ',
+      working: ['陛下の命は、必ず果たす', '迷いはない。進むだけだ', 'ゼロとして、やるべきことをやる'],
+      blocked: ['ここは陛下の判断を仰ぎたい', '一人では決められない。陛下に'],
+      idle: ['次の勅命を待つ', 'ゼロはここにいる'],
+    },
+    karo: {
+      name: 'ジェレミア',
+      working: ['この忠義、存分に果たさせていただく！', '兵どもよ、陛下のために！', 'ご覧あれ、これぞ忠義の働き！'],
+      blocked: ['しばし、陛下のご裁可を賜りたく！', '忠義ゆえに、ここは伺わねばならぬ'],
+      idle: ['陛下、次なるご命令を！', '忠義に休みなど要らぬ！'],
+    },
+    gunshi: {
+      name: 'シュナイゼル',
+      working: ['興味深い盤面だね', '道筋はもう見えているよ', '少し、駒を動かしてみようか'],
+      blocked: ['ここは陛下に委ねるべきだろう', '私が決めることではないね'],
+      idle: ['さて、次の一手を待とうか', 'ゼロに仕える。それが今の私の役目だよ'],
+    },
+  },
+}
+// 一言を出す間隔（ミリ秒）と、その間に口を開く割合（1 / QUIP_ODDS）
+export const QUIP_SLOT_MS = 2 * 60 * 1000
+const QUIP_ODDS = 3
+
+const hash = (text: string): number => [...text].reduce((h, c) => (h * 31 + (c.codePointAt(0) ?? 0)) >>> 0, 7)
+
+// slot は時刻を QUIP_SLOT_MS で割った番号。同じ slot の間は同じ一言を出し、たいていの slot は黙る。
+// 名のない者（足軽）、知らないテーマ、エラーや状態の読めないときは黙る
+export const quipOf = (
+  theme: string | undefined,
+  agent: string,
+  activity: string | undefined,
+  slot: number,
+): string | null => {
+  const mood =
+    activity === 'working' || activity === 'blocked'
+      ? activity
+      : activity === 'idle' || activity === 'done'
+        ? 'idle'
+        : null
+  const who = QUIPS[theme ?? '']?.[agent]
+  const lines = mood ? who?.[mood] : undefined
+  if (!who || !lines || lines.length === 0) return null
+  const h = hash(`${agent}:${slot}`)
+  if (h % QUIP_ODDS !== 0) return null
+  const line = lines[Math.floor(h / QUIP_ODDS) % lines.length]
+  return line ? `${who.name}「${line}」` : null
+}
+
 export const activityLabel = (activity: string | undefined): { text: string; color?: string } | null => {
   switch (activity) {
     case undefined:
@@ -451,6 +515,8 @@ export const register: Register = on => {
       await read($, expandedOrders),
     )
     const boardCommands = commandsIn(snap?.dashboard ?? '')
+    const words = wordsOf(snap?.theme)
+    const quipSlot = Math.floor(Date.now() / QUIP_SLOT_MS)
     const decisions = snap?.decisions.filter(d => !hidden.includes(d.id)) ?? []
     const opened = openDecision(
       decisions.map(d => d.id),
@@ -517,14 +583,14 @@ export const register: Register = on => {
                   rows={orderRows(typed, e.props.bodyColumns)}
                   value={draft}
                   onInput={v => update($, orderTyped, () => v)}
-                  placeholder="将軍に伝えることを書き、Enter で送る"
+                  placeholder={`${words.leader}に伝えることを書き、Enter で送る`}
                   submitLabel="送る"
                   onSubmit={v => order($, snap.session, v)}
                 />
               </Box>
             </Box>
 
-            {heading(`将軍からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
+            {heading(`${words.leader}からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
             {decisions.length === 0 && blocked.length === 0 && <Text dimColor>なし</Text>}
             {blocked.map(a => (
               <Box flexDirection="column" marginBottom={1}>
@@ -608,27 +674,37 @@ export const register: Register = on => {
             {heading('顔ぶれ')}
             {snap.agents.map(a => {
               const act = a.state === 'up' ? activityLabel(a.activity) : null
+              const quip = a.state === 'up' ? quipOf(snap.theme, a.agent, a.activity, quipSlot) : null
               return (
-                <Box flexDirection="row" flexWrap="wrap">
-                  <Box flexShrink={0}>
-                    <Text>
-                      <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
-                      {` ${a.agent.padEnd(10)} `}
-                      {act &&
-                        (act.color ? (
-                          <Text color={act.color}>{`${act.text} `}</Text>
-                        ) : (
-                          <Text dimColor>{`${act.text} `}</Text>
-                        ))}
-                      <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
-                      <Text dimColor>{` ${a.model}`}</Text>
-                    </Text>
+                <Box flexDirection="column">
+                  <Box flexDirection="row" flexWrap="wrap">
+                    <Box flexShrink={0}>
+                      <Text>
+                        <Text color={a.state === 'up' ? 'green' : 'red'}>{a.state === 'up' ? '●' : '○'}</Text>
+                        {` ${a.agent.padEnd(10)} `}
+                        {act &&
+                          (act.color ? (
+                            <Text color={act.color}>{`${act.text} `}</Text>
+                          ) : (
+                            <Text dimColor>{`${act.text} `}</Text>
+                          ))}
+                        <Text bold={a.unread > 0}>{`未読${a.unread}`}</Text>
+                        <Text dimColor>{` ${a.model}`}</Text>
+                      </Text>
+                    </Box>
+                    {act?.color && a.activity_msg && (
+                      // 右横に 24 桁取れなければ次の行に回る
+                      <Box flexGrow={1} flexShrink={1} width={24} paddingLeft={2}>
+                        <Text dimColor wrap="truncate-end">
+                          {a.activity_msg}
+                        </Text>
+                      </Box>
+                    )}
                   </Box>
-                  {act?.color && a.activity_msg && (
-                    // 右横に 24 桁取れなければ次の行に回る
-                    <Box flexGrow={1} flexShrink={1} width={24} paddingLeft={2}>
-                      <Text dimColor wrap="truncate-end">
-                        {a.activity_msg}
+                  {quip && (
+                    <Box paddingLeft={2}>
+                      <Text italic color="magenta" wrap="truncate-end">
+                        {quip}
                       </Text>
                     </Box>
                   )}
@@ -636,11 +712,11 @@ export const register: Register = on => {
               )
             })}
 
-            {heading('戦況板')}
+            {heading(words.board)}
             <Box overflowY="scroll" flexDirection="column">
               {orders && (
                 <Box flexDirection="column" marginBottom={1}>
-                  <Text bold>下命</Text>
+                  <Text bold>{words.orders}</Text>
                   {orders.shown.map(orderRow)}
                   {hiddenOld > 0 && (
                     <Button key="orders-old-toggle" onPress={() => toggleOldOrders($)}>

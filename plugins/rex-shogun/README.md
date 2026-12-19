@@ -22,6 +22,7 @@
 /rex-shogun:deploy -n 3                                  # 将軍・家老・軍師・足軽 3 人で出陣
 /rex-shogun:deploy -n 3 -m opus,sonnet,haiku --gunshi-model opus   # モデルを役ごとに固定
 /rex-shogun:deploy -n 2 --no-gunshi                      # 軍師を置かない
+/rex-shogun:deploy --theme britannia                     # ブリタニアのテーマで出陣（セッション名は britannia）
 /rex-shogun:status                                       # 顔ぶれ・生死・未読数・戦況板
 /rex-shogun:update --reread                              # 最新版にし、動いている隊列に読み込ませる
 /rex-shogun:retreat --purge                              # セッションを終え、書状と戦況板も消す
@@ -71,10 +72,11 @@
 | オプション | 内容 |
 |---|---|
 | `-n N` | 足軽の人数（1〜8、既定 3） |
-| `-s SESSION` | Rex のセッション名（既定 `shogun`） |
+| `-s SESSION` | Rex のセッション名（既定 `shogun`、`--theme britannia` なら `britannia`） |
 | `-m MODELS` | 足軽のモデル。1 つなら全員に、複数なら人数分をカンマ区切りで並べる。`モデル:上限` で任せる難易度の上限も指定できる |
 | `--shogun-model M` / `--karo-model M` / `--gunshi-model M` | 将軍・家老・軍師のモデル |
 | `--no-gunshi` | 軍師を置かない |
+| `--theme THEME` | `shogun`（既定）か `britannia`。下の「テーマ」を参照 |
 | `-- ARGS...` | 以降を各 `claude` にそのまま渡す（例: `-- --permission-mode acceptEdits`） |
 
 モデルを指定しない役は、Claude Code の既定のモデルで動きます。
@@ -97,7 +99,27 @@
 | `honjin` | 将軍 |
 | `jinchi` | 左に家老と軍師、右に足軽を縦に並べる |
 
-ブロックのラベルは `shogun` / `karo` / `gunshi` / `ashigaruN` です。
+ブロックのラベルは `shogun` / `karo` / `gunshi` / `ashigaruN` です。`--theme britannia` ではウィンドウが `avalon`（将軍）と `frontline`（残り）になります。
+
+## テーマ
+
+`--theme britannia` で出陣すると、隊列はシュナイゼルを下した後の神聖ブリタニア帝国軍として振る舞います。役割・書状の経路・戦況板の書式は和風のときと同じで、呼び名と口調だけが変わります。
+
+| 和風 | ブリタニア |
+|---|---|
+| 殿（ユーザ） | 皇帝ルルーシュ |
+| 将軍 | ゼロ（スザク） |
+| 家老 | ジェレミア・ゴットバルト |
+| 軍師 | シュナイゼル・エル・ブリタニア |
+| 足軽1〜N | ブリタニア兵1〜N |
+| 書状 / 下命 / 殿の判断 | 勅書 / 勅命 / 皇帝の裁可 |
+| 戦況板 / 検分 | 戦略図 / 査閲 |
+| 本陣 `honjin` / 陣地 `jinchi` | アヴァロン艦橋 `avalon` / 前線 `frontline` |
+
+- 陛下（殿）の依頼や勅命を受けたときは「Yes, your majesty.」と返し、大きな節目では「All hail Lelouch!」と言います
+- 戦況ペインの見出しも「ゼロからの依頼」「戦略図」「勅命」になります
+- 戦況ペインの顔ぶれでは、ゼロ・ジェレミア・シュナイゼルが動作状態（作業中・確認待ち・待機）に合わせて、たまにその人の語調で一言漏らします。2 分ごとに 3 回に 1 回ほどで、名のないブリタニア兵は黙っています
+- セッション名の既定が `britannia` になるので、`/rex-shogun:status` や `/rex-shogun:retreat` には `-s britannia` を付けます
 
 ## 書状の届け方
 

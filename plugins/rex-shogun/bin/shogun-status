@@ -87,6 +87,10 @@ pending_decisions() {
   jq -s 'map(select(.answer == null)) | sort_by(.id)' "${files[@]}"
 }
 
+# 出陣時のテーマ。記録のない古い隊列は和風
+THEME=shogun
+[[ -s "$DIR/theme" ]] && THEME="$(head -n 1 "$DIR/theme")"
+
 if [[ "$JSON" -eq 1 ]]; then
   for a in "${agents[@]}"; do
     unread=("$DIR/inbox/$a"/*.md)
@@ -99,17 +103,18 @@ if [[ "$JSON" -eq 1 ]]; then
       '{agent: $agent, state: $state, unread: $unread, model: $model, max_bloom: $max_bloom,
         activity: $activity, activity_msg: $activity_msg}'
   done | jq -s \
-    --arg session "$SESSION" --arg dir "$DIR" \
+    --arg session "$SESSION" --arg dir "$DIR" --arg theme "$THEME" \
     --rawfile dashboard "$DIR/dashboard.md" \
     --argjson decisions "$(pending_decisions)" \
     --argjson letters "$(recent_letters | jq -R -s '
       split("\n") | map(select(. != "") | split("\t")
         | {at: .[0][0:15], to: .[1], from: .[2], subject: .[3], unread: (.[4] == "true")})')" \
-    '{session: $session, dir: $dir, agents: ., dashboard: $dashboard, decisions: $decisions, letters: $letters}'
+    '{session: $session, dir: $dir, theme: $theme, agents: ., dashboard: $dashboard, decisions: $decisions, letters: $letters}'
   exit 0
 fi
 
 echo "session: $SESSION_LABEL ($SESSION_ID)"
+echo "theme:   $THEME"
 echo
 printf '%-10s %-6s %-8s %-6s %-24s %-9s %s\n' AGENT STATE ACTIVITY UNREAD MODEL MAX_BLOOM DOING
 for a in "${agents[@]}"; do
