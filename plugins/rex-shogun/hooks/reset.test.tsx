@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { resetPercent } from './reset'
+import { resetTokens } from './reset'
 
 const ENV: Record<string, string> = {
   SHOGUN_AGENT: 'karo',
@@ -16,27 +16,29 @@ const idle = async ($: { session: { state: (e: { status: 'busy' | 'idle' }) => P
   await new Promise(r => setTimeout(r, 200))
 }
 
-const usage = (percent: number) => ({
-  value: { startedAt: 0, context: { window: 200000, tokens: percent * 2000, percent }, rateLimits: [] },
+// 1M の窓で、割合はトークン数より小さく出る（割合では閾値に届かない場面を再現する）
+const usage = (tokens: number) => ({
+  value: { startedAt: 0, context: { window: 1_000_000, tokens, percent: tokens / 10_000 }, rateLimits: [] },
 })
 
-test('割合は既定で 50、SHOGUN_RESET_PERCENT で変えられ、0 なら止める', () => {
-  expect(resetPercent(undefined)).toBe(50)
-  expect(resetPercent('')).toBe(50)
-  expect(resetPercent('70')).toBe(70)
-  expect(resetPercent('0')).toBe(0)
-  expect(resetPercent('abc')).toBe(50)
-  expect(resetPercent('150')).toBe(50)
+test('トークン数は既定で 150000、SHOGUN_RESET_TOKENS で変えられ、0 なら止める', () => {
+  expect(resetTokens(undefined)).toBe(150_000)
+  expect(resetTokens('')).toBe(150_000)
+  expect(resetTokens('80000')).toBe(80_000)
+  expect(resetTokens('0')).toBe(0)
+  expect(resetTokens('abc')).toBe(150_000)
+  expect(resetTokens('-1')).toBe(150_000)
+  expect(resetTokens('1.5')).toBe(150_000)
 })
 
-test('50% を超えたら引き継ぎを書かせ、書けたら会話を新しくして続けさせる', async ($, on) => {
-  let percent = 40
+test('150k トークンを超えたら引き継ぎを書かせ、書けたら会話を新しくして続けさせる', async ($, on) => {
+  let tokens = 140_000
   let written = -1
   let clears = 0
   const prompts: string[] = []
   on('session.state', (_, e) => ({ status: e.status }))
   on('env.get', (_, e) => ({ value: ENV[e.name] }))
-  on('session.usage', () => usage(percent))
+  on('session.usage', () => usage(tokens))
   on('clock.now', () => ({ value: 1000 }))
   on('fs.stat', (_, e) => {
     if (e.path !== FILE || written < 0) throw new Error('ENOENT')
@@ -58,9 +60,9 @@ test('50% を超えたら引き継ぎを書かせ、書けたら会話を新し�
   await idle($)
   expect(prompts).toEqual([])
 
-  percent = 55
+  tokens = 160_000
   await idle($)
-  expect(prompts[0]).toContain('文脈が 55% に達した')
+  expect(prompts[0]).toContain('文脈が 160k トークンに達した')
   expect(prompts[0]).toContain(FILE)
 
   written = 2000
@@ -69,18 +71,18 @@ test('50% を超えたら引き継ぎを書かせ、書けたら会話を新し�
   expect(prompts[1]).toContain('お前は隊列の karo')
   expect(prompts[1]).toContain(FILE)
 
-  percent = 3
+  tokens = 30_000
   await idle($)
   expect(prompts.length).toBe(2)
 })
 
-test('引き継ぎを書かなければ会話は新しくせず、10% 増えるまで頼み直さない', async ($, on) => {
-  let percent = 60
+test('引き継ぎを書かなければ会話は新しくせず、30k トークン増えるまで頼み直さない', async ($, on) => {
+  let tokens = 160_000
   let clears = 0
   const prompts: string[] = []
   on('session.state', (_, e) => ({ status: e.status }))
   on('env.get', (_, e) => ({ value: ENV[e.name] }))
-  on('session.usage', () => usage(percent))
+  on('session.usage', () => usage(tokens))
   on('clock.now', () => ({ value: 1000 }))
   on('fs.stat', () => {
     throw new Error('ENOENT')
@@ -94,19 +96,19 @@ test('引き継ぎを書かなければ会話は新しくせず、10% 増える�
     return { text: e.text }
   })
 
-  for (const p of [60, 60, 65, 70]) {
-    percent = p
+  for (const n of [160_000, 160_000, 180_000, 190_000]) {
+    tokens = n
     await idle($)
   }
   expect(clears).toBe(0)
-  expect(prompts.map(t => /文脈が (\d+)%/.exec(t)?.[1])).toEqual(['60', '70'])
+  expect(prompts.map(t => /文脈が (\d+)k/.exec(t)?.[1])).toEqual(['160', '190'])
 })
 
 test('隊列の外（殿のセッション）では何もしない', async ($, on) => {
   const prompts: string[] = []
   on('session.state', (_, e) => ({ status: e.status }))
   on('env.get', () => ({ value: undefined }))
-  on('session.usage', () => usage(90))
+  on('session.usage', () => usage(900_000))
   on('prompt.submit', (_, e) => {
     prompts.push(e.text)
     return { text: e.text }
