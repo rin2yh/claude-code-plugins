@@ -7,6 +7,7 @@ import {
   openDecision,
   openOrders,
   orderRows,
+  orderWidth,
   splitOrders,
   splitQuestion,
   tablesToLists,
@@ -277,6 +278,8 @@ test('新しい依頼は送り終わりを待たずに次を書け、送れな�
 })
 
 test('orderRows: 短い文は 1 行、幅を越える分と改行で伸び、5 行で止まる', () => {
+  // 改行のない長い文も折り返せるよう、Input には枠・余白・› を除いた幅を与える
+  expect(orderWidth(60)).toBe(54)
   expect(orderRows('', 60)).toBe(1)
   expect(orderRows('README を英訳して', 60)).toBe(1)
   expect(orderRows('あ'.repeat(24), 60)).toBe(2)

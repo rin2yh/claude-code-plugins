@@ -12,8 +12,10 @@ const COMMAND = 'shogun-pane'
 const POLL_MS = 5000
 // 新しい依頼の入力欄は、ふだん 1 行で場所を取らず、書いた文が端に届いたら折り返す分だけ伸ばす
 const ORDER_MAX_ROWS = 5
-// 枠（2）・左右の余白（2）・›と間（2）・「⏎ 送る」と間（7）を除いた、文が使える幅
-const ORDER_CHROME = 13
+// 入力欄の枠（2）・左右の余白（2）・›と間（2）を除いた、Input に与える幅
+export const orderWidth = (bodyColumns: number): number => Math.max(12, bodyColumns - 6)
+// Input の中で「⏎ 送る」などの案内が取る桁。文が使える幅の見積もりに引く
+const ORDER_HINT = 7
 
 // 全角の文字は端末で 2 桁を取る
 const WIDE =
@@ -22,7 +24,7 @@ const columnsOf = (line: string): number => [...line].reduce((n, c) => n + (WIDE
 
 // 入力欄に要る高さ（行）。改行ごと・幅に収まらない分の折り返しを数え、1〜ORDER_MAX_ROWS に収める
 export const orderRows = (text: string, bodyColumns: number): number => {
-  const width = Math.max(10, bodyColumns - ORDER_CHROME)
+  const width = Math.max(10, orderWidth(bodyColumns) - ORDER_HINT)
   const rows = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(columnsOf(line) / width)), 0)
   return Math.min(ORDER_MAX_ROWS, Math.max(1, rows))
 }
@@ -442,16 +444,19 @@ export const register: Register = on => {
             {/* Input の label は後ろに「:」が付くので、› は Text で前に置く */}
             <Box borderStyle="round" borderColor="cyan" paddingX={1} flexDirection="row" gap={1}>
               <Text color="cyan">›</Text>
-              {/* 1 行のままだと長い依頼は端で … に切られるので、書いた分だけ高さを伸ばして折り返す */}
-              <Input
-                key="order"
-                rows={orderRows(typed, e.props.bodyColumns)}
-                value={draft}
-                onInput={v => update($, orderTyped, () => v)}
-                placeholder="将軍に伝えることを書き、Enter で送る"
-                submitLabel="送る"
-                onSubmit={v => order($, snap.session, v)}
-              />
+              {/* 書いた分だけ高さを伸ばして折り返す。Input は幅（桁）を持つ Box の中でしか折り返さず、
+                  幅がないと改行のない長い文は端で … に切られるので、枠・余白・› を除いた幅を与える */}
+              <Box width={orderWidth(e.props.bodyColumns)}>
+                <Input
+                  key="order"
+                  rows={orderRows(typed, e.props.bodyColumns)}
+                  value={draft}
+                  onInput={v => update($, orderTyped, () => v)}
+                  placeholder="将軍に伝えることを書き、Enter で送る"
+                  submitLabel="送る"
+                  onSubmit={v => order($, snap.session, v)}
+                />
+              </Box>
             </Box>
 
             {heading(`将軍からの依頼${decisions.length > 0 ? ` ${decisions.length} 件` : ''}`)}
