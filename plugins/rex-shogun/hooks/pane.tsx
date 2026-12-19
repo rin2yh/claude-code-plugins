@@ -348,6 +348,17 @@ async function toggleOrder($: EngineInterface, name: string, isOpen: boolean) {
   await update($, expandedOrders, prev => ({ ...(prev ?? {}), [name]: !isOpen }))
 }
 
+// 戦況を 5 秒ごとに読む周期を、このモジュールで一度だけ始める。
+// /reload-plugins でモジュールが読み直されると前の周期は止まり、session.start も来ないので、
+// 読み込みのたびに呼ばれる ui.render からも始める（新しいモジュールでは polling が false に戻る）
+let polling = false
+
+function startPolling($: EngineInterface) {
+  if (polling) return
+  polling = true
+  $.clock.every(POLL_MS, () => refresh($))
+}
+
 // 読み込み中に次の周期が来ても重ねて走らせない（遅い回が積み重なってペインが止まるのを防ぐ）
 let refreshing = false
 
@@ -446,7 +457,7 @@ export const register: Register = on => {
       name: COMMAND,
       description: '[beta] rex-shogun の戦況ペインを開閉する（引数で隊列の名前）',
     })
-    $.clock.every(POLL_MS, () => refresh($))
+    startPolling($)
     const kept = await read($, session)
     if (kept) void $.ui.open({ id: PANE, title: `戦況 ${kept} (beta)` })
     return next(e)
@@ -494,6 +505,8 @@ export const register: Register = on => {
   }).catch((_$, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    // 読み直された直後はここで周期を始め直す。描画は状態を書けないので、読むのは周期に任せる
+    startPolling($)
     const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
     // 節の見出しは罫線に載せて区切る。線は残りの幅に一行だけ見せ、溢れた分は折り返して隠す。
     // 切り詰め（wrap="truncate-end" や "clip"）だと端末は端に … を出すので使わない。
