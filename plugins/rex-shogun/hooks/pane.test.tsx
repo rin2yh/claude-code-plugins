@@ -673,3 +673,26 @@ test('displayName: テーマの呼び名に ID を括弧で添え、全角を 2 
   expect(padColumns('ゼロ(shogun)', 14)).toBe('ゼロ(shogun)  ')
   expect(padColumns('long-name', 3)).toBe('long-name')
 })
+
+test('session.start を経ずに読み込まれても（/reload-plugins の後）、ペインの中の時計が 5 秒ごとに戦況を読み直させる', async ($, on) => {
+  const runs: string[][] = []
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', () => ({ result: {} }))
+  on('process.run', (_, e) => {
+    runs.push(e.argv.map(a => a.replace(/^.*\/bin\//, '')))
+    return { value: { exitCode: 0, stdout: JSON.stringify(SNAPSHOT), stderr: '' } }
+  })
+
+  await $.tool.call({ tool: 'Bash', command: 'shogun-deploy' })
+  await loaded()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const before = runs.length
+  await ui.advance(4999)
+  await loaded()
+  expect(runs.length).toBe(before)
+  await ui.advance(1)
+  await loaded()
+  expect(runs.length).toBe(before + 1)
+  expect(runs.at(-1)).toEqual(['shogun-status', '-s', 'shogun', '--json'])
+  await ui.unmount()
+})
