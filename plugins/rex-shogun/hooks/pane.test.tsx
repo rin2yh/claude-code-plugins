@@ -9,6 +9,7 @@ import {
   openOrders,
   orderRows,
   orderWidth,
+  quipOf,
   splitOrders,
   splitQuestion,
   tablesToLists,
@@ -632,4 +633,29 @@ test('britannia の隊列では、ペインの呼び名がゼロ・戦略図・�
   expect(await ui.find({ type: 'Text', text: '勅命' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /将軍からの依頼/ })).toBeUndefined()
   await ui.unmount()
+})
+
+test('quipOf: britannia の名のある者だけが、たまにその人の語調で一言漏らす', () => {
+  const slots = Array.from({ length: 60 }, (_, i) => i)
+  const said = slots.map(i => quipOf('britannia', 'karo', 'working', i))
+  // たまにだけ話す。話すときは名前付きの一言で、同じ slot なら同じ言葉
+  expect(said.some(x => x === null)).toBe(true)
+  const spoken = said.filter((x): x is string => x !== null)
+  expect(spoken.length).toBeGreaterThan(0)
+  expect(spoken.length).toBeLessThan(slots.length / 2)
+  for (const x of spoken) expect(x).toMatch(/^ジェレミア「.+」$/)
+  const at = said.findIndex(x => x !== null)
+  expect(quipOf('britannia', 'karo', 'working', at)).toBe(said[at] ?? null)
+
+  for (const i of slots) {
+    expect(quipOf('britannia', 'ashigaru1', 'working', i)).toBe(null)
+    expect(quipOf('shogun', 'karo', 'working', i)).toBe(null)
+    expect(quipOf(undefined, 'karo', 'working', i)).toBe(null)
+    expect(quipOf('britannia', 'karo', 'error', i)).toBe(null)
+    expect(quipOf('britannia', 'karo', '-', i)).toBe(null)
+  }
+  const idle = slots.map(i => quipOf('britannia', 'gunshi', 'done', i)).find(x => x !== null)
+  expect(idle).toMatch(/^シュナイゼル「.+」$/)
+  const blocked = slots.map(i => quipOf('britannia', 'shogun', 'blocked', i)).find(x => x !== null)
+  expect(blocked).toMatch(/^ゼロ「.+」$/)
 })
