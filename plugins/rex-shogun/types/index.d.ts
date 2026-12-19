@@ -52,8 +52,12 @@ declare module 'claude-code' {
       expanded: string | null
       /** 戦況ペインで殿が開け閉めした進行中の陣（名前 → 開いているか）。null はまだ触っておらず先頭だけ開く */
       expandedOrders: Record<string, boolean> | null
+      /** 戦況ペインで「ほか完了 N 陣」を開き、古い完了の陣まで見せているか */
+      showOldOrders: boolean
       /** 新しい依頼の入力欄に描く文。送れなかった依頼を戻すときだけ入り、送るたびに空にする */
       orderDraft: string
+      /** 新しい依頼の入力欄に今書かれている文。入力欄の高さを決めるためだけに持つ */
+      orderTyped: string
     }
   }
 }

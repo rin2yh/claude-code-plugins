@@ -6,6 +6,7 @@ import {
   foldOrders,
   openDecision,
   openOrders,
+  orderRows,
   splitOrders,
   splitQuestion,
   tablesToLists,
@@ -225,10 +226,15 @@ test('一番上の入力欄から、将軍へ新しい依頼を送れる', async
   await loaded()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // ふだんは 1 行、長く書いたら折り返す分だけ伸び、送れば 1 行に戻る
+  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(1)
+  await ui.input({ key: 'order', text: 'あ'.repeat(40), kind: 'change' })
+  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(2)
   await ui.input({ key: 'order', text: '   ' })
   expect(runs.some(r => r[0] === 'shogun-order')).toBe(false)
   await ui.input({ key: 'order', text: 'README を英訳して' })
   expect(runs).toContainEqual(['shogun-order', '-s', 'shogun', '--', 'README を英訳して'])
+  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(1)
   await ui.unmount()
 
   await $.prompt.submit({ text: '進み具合は？' })
@@ -263,13 +269,19 @@ test('新しい依頼は送り終わりを待たずに次を書け、送れな�
   await loaded()
   expect((await ui.find({ key: 'order' }))?.props.value).toBe('')
   expect((await ui.find({ key: 'order' }))?.props.placeholder).toBe('将軍に伝えることを書き、Enter で送る')
-  // 長い依頼が … で切られないよう、入力欄は複数行の高さを持つ
-  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(3)
   release(undefined)
   await slow
   expect((await ui.find({ key: 'order' }))?.props.value).toBe('遅い依頼')
   expect(toasts.some(t => t.includes('伝えられなかった'))).toBe(true)
   await ui.unmount()
+})
+
+test('orderRows: 短い文は 1 行、幅を越える分と改行で伸び、5 行で止まる', () => {
+  expect(orderRows('', 60)).toBe(1)
+  expect(orderRows('README を英訳して', 60)).toBe(1)
+  expect(orderRows('あ'.repeat(24), 60)).toBe(2)
+  expect(orderRows('一\n二\n三', 60)).toBe(3)
+  expect(orderRows('あ'.repeat(500), 60)).toBe(5)
 })
 
 test('開く件が消えたら先頭を開き、全部畳んだらそのままにする', () => {

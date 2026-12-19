@@ -10,8 +10,22 @@ import { registerReset } from './reset'
 const PANE = 'shogun'
 const COMMAND = 'shogun-pane'
 const POLL_MS = 5000
-// 新しい依頼の入力欄の高さ（行）。長い依頼や改行を入れた依頼も見返せるようにする
-export const ORDER_ROWS = 3
+// 新しい依頼の入力欄は、ふだん 1 行で場所を取らず、書いた文が端に届いたら折り返す分だけ伸ばす
+const ORDER_MAX_ROWS = 5
+// 枠（2）・左右の余白（2）・›と間（2）・「⏎ 送る」と間（7）を除いた、文が使える幅
+const ORDER_CHROME = 13
+
+// 全角の文字は端末で 2 桁を取る
+const WIDE =
+  /[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{1F000}-\u{3FFFD}]/u
+const columnsOf = (line: string): number => [...line].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0)
+
+// 入力欄に要る高さ（行）。改行ごと・幅に収まらない分の折り返しを数え、1〜ORDER_MAX_ROWS に収める
+export const orderRows = (text: string, bodyColumns: number): number => {
+  const width = Math.max(10, bodyColumns - ORDER_CHROME)
+  const rows = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(columnsOf(line) / width)), 0)
+  return Math.min(ORDER_MAX_ROWS, Math.max(1, rows))
+}
 
 const session = atom({ plugin: 'rex-shogun', key: 'session' } as const, null)
 const snapshot = atom({ plugin: 'rex-shogun', key: 'snapshot' } as const, null, {
@@ -24,6 +38,7 @@ const expanded = atom({ plugin: 'rex-shogun', key: 'expanded' } as const, null)
 const expandedOrders = atom({ plugin: 'rex-shogun', key: 'expandedOrders' } as const, null)
 const showOldOrders = atom({ plugin: 'rex-shogun', key: 'showOldOrders' } as const, false)
 const orderDraft = atom({ plugin: 'rex-shogun', key: 'orderDraft' } as const, '')
+const orderTyped = atom({ plugin: 'rex-shogun', key: 'orderTyped' } as const, '')
 
 const LABEL = /^[a-z0-9][a-z0-9-]*$/
 
@@ -309,6 +324,7 @@ async function answer($: EngineInterface, target: string, d: Decision, pick: num
 async function order($: EngineInterface, target: string, text: string) {
   if (!text.trim()) return
   await update($, orderDraft, () => '')
+  await update($, orderTyped, () => '')
   const ran = await $.process.run([`${$.plugin.root}/bin/shogun-order`, '-s', target, '--', text])
   const said = (ran.stdout + ran.stderr).trim()
   if (ran.exitCode === 0) {
@@ -317,6 +333,7 @@ async function order($: EngineInterface, target: string, text: string) {
   } else {
     $.ui.toast(`伝えられなかった（入力欄に戻した）: ${said}`)
     await update($, orderDraft, () => text)
+    await update($, orderTyped, () => text)
   }
   await refresh($)
 }
@@ -399,6 +416,7 @@ export const register: Register = on => {
     const failed = await read($, error)
     const hidden = await read($, answering)
     const draft = await read($, orderDraft)
+    const typed = await read($, orderTyped)
     const board = splitOrders(snap?.dashboard ?? '')
     const showOld = await read($, showOldOrders)
     const orders = board.orders && foldOrders(board.orders, showOld ? Infinity : 3)
@@ -424,11 +442,12 @@ export const register: Register = on => {
             {/* Input の label は後ろに「:」が付くので、› は Text で前に置く */}
             <Box borderStyle="round" borderColor="cyan" paddingX={1} flexDirection="row" gap={1}>
               <Text color="cyan">›</Text>
-              {/* 1 行だと長い依頼は端で … に切られて読めないので、数行の高さで折り返して見せる */}
+              {/* 1 行のままだと長い依頼は端で … に切られるので、書いた分だけ高さを伸ばして折り返す */}
               <Input
                 key="order"
-                rows={ORDER_ROWS}
+                rows={orderRows(typed, e.props.bodyColumns)}
                 value={draft}
+                onInput={v => update($, orderTyped, () => v)}
                 placeholder="将軍に伝えることを書き、Enter で送る"
                 submitLabel="送る"
                 onSubmit={v => order($, snap.session, v)}
