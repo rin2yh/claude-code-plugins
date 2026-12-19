@@ -14,18 +14,23 @@ const POLL_MS = 5000
 const ORDER_MAX_ROWS = 5
 // 入力欄の枠（2）・左右の余白（2）・›と間（2）を除いた、Input に与える幅
 export const orderWidth = (bodyColumns: number): number => Math.max(12, bodyColumns - 6)
-// Input の中で「⏎ 送る」などの案内が取る桁。文が使える幅の見積もりに引く
-const ORDER_HINT = 7
+// Input が右に添える案内の桁。1 行のときは「⏎ 送る」、2 行からは「⏎ 送る · \⏎ new line」になり、
+// その幅は全行で文から引かれる（端末で測った値に間を足したもの）
+const ORDER_HINT_ONE = 8
+const ORDER_HINT_MANY = 23
 
 // 全角の文字は端末で 2 桁を取る
 const WIDE =
   /[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|[\u{1F000}-\u{3FFFD}]/u
 const columnsOf = (line: string): number => [...line].reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0)
 
-// 入力欄に要る高さ（行）。改行ごと・幅に収まらない分の折り返しを数え、1〜ORDER_MAX_ROWS に収める
+// 入力欄に要る高さ（行）。改行ごと・幅に収まらない分の折り返しを数え、1〜ORDER_MAX_ROWS に収める。
+// 足りないと文の頭が上へ流れて見えなくなるので、案内の幅を引いて多めに数える
 export const orderRows = (text: string, bodyColumns: number): number => {
-  const width = Math.max(10, orderWidth(bodyColumns) - ORDER_HINT)
-  const rows = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(columnsOf(line) / width)), 0)
+  const lines = text.split('\n')
+  if (lines.length === 1 && columnsOf(text) <= orderWidth(bodyColumns) - ORDER_HINT_ONE) return 1
+  const width = Math.max(10, orderWidth(bodyColumns) - ORDER_HINT_MANY)
+  const rows = lines.reduce((n, line) => n + Math.max(1, Math.ceil(columnsOf(line) / width)), 0)
   return Math.min(ORDER_MAX_ROWS, Math.max(1, rows))
 }
 

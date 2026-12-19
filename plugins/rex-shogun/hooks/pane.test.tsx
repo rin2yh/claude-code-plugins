@@ -229,8 +229,9 @@ test('一番上の入力欄から、将軍へ新しい依頼を送れる', async
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // ふだんは 1 行、長く書いたら折り返す分だけ伸び、送れば 1 行に戻る
   expect((await ui.find({ key: 'order' }))?.props.rows).toBe(1)
+  // 2 行からは案内「⏎ 送る · \⏎ new line」が幅を取るので、80 桁の文は 3 行になる
   await ui.input({ key: 'order', text: 'あ'.repeat(40), kind: 'change' })
-  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(2)
+  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(3)
   await ui.input({ key: 'order', text: '   ' })
   expect(runs.some(r => r[0] === 'shogun-order')).toBe(false)
   await ui.input({ key: 'order', text: 'README を英訳して' })
