@@ -10,6 +10,8 @@ import { registerReset } from './reset'
 const PANE = 'shogun'
 const COMMAND = 'shogun-pane'
 const POLL_MS = 5000
+// 新しい依頼の入力欄の高さ（行）。長い依頼や改行を入れた依頼も見返せるようにする
+export const ORDER_ROWS = 3
 
 const session = atom({ plugin: 'rex-shogun', key: 'session' } as const, null)
 const snapshot = atom({ plugin: 'rex-shogun', key: 'snapshot' } as const, null, {
@@ -422,8 +424,10 @@ export const register: Register = on => {
             {/* Input の label は後ろに「:」が付くので、› は Text で前に置く */}
             <Box borderStyle="round" borderColor="cyan" paddingX={1} flexDirection="row" gap={1}>
               <Text color="cyan">›</Text>
+              {/* 1 行だと長い依頼は端で … に切られて読めないので、数行の高さで折り返して見せる */}
               <Input
                 key="order"
+                rows={ORDER_ROWS}
                 value={draft}
                 placeholder="将軍に伝えることを書き、Enter で送る"
                 submitLabel="送る"

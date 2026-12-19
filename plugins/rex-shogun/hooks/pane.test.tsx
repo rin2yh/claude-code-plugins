@@ -263,6 +263,8 @@ test('新しい依頼は送り終わりを待たずに次を書け、送れな�
   await loaded()
   expect((await ui.find({ key: 'order' }))?.props.value).toBe('')
   expect((await ui.find({ key: 'order' }))?.props.placeholder).toBe('将軍に伝えることを書き、Enter で送る')
+  // 長い依頼が … で切られないよう、入力欄は複数行の高さを持つ
+  expect((await ui.find({ key: 'order' }))?.props.rows).toBe(3)
   release(undefined)
   await slow
   expect((await ui.find({ key: 'order' }))?.props.value).toBe('遅い依頼')
