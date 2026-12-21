@@ -80,11 +80,11 @@ recent_letters() {
   done
 }
 
-# 殿の判断を待っている事柄。古い順
+# 殿の判断を待っている事柄。取り下げたものは除く。古い順
 pending_decisions() {
   local files=("$DIR/decisions"/*.json)
   if [[ ${#files[@]} -eq 0 ]]; then echo '[]'; return; fi
-  jq -s 'map(select(.answer == null)) | sort_by(.id)' "${files[@]}"
+  jq -s 'map(select(.answer == null and .withdrawn_at == null)) | sort_by(.id)' "${files[@]}"
 }
 
 # 出陣時のテーマ。記録のない古い隊列は和風

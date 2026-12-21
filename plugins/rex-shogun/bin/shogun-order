@@ -29,5 +29,5 @@ check_session_label "$SESSION"
 DIR="$STATE_ROOT/$SESSION"
 [[ -d "$DIR" ]] || { echo "shogun-order: no state for session '$SESSION'" >&2; exit 1; }
 
-BODY="$(printf '殿からの新しい依頼\n%s' "$TEXT")"
+BODY="$(printf '殿からの新しい依頼\n%s' "$TEXT")$(open_decisions_note "$DIR")"
 SHOGUN_AGENT=tono SHOGUN_SESSION="$SESSION" SHOGUN_DIR="$DIR" "${BASH_SOURCE[0]%/*}/shogun-send" shogun "$BODY"

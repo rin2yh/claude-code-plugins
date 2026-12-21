@@ -79,3 +79,18 @@ restore_label() {
     session_log "$old" "$caller" "restore failed"
   fi
 }
+
+# 殿の答えを待っている判断・依頼を、書状に添える数行にする。ないときは何も出さない。
+# 新しい依頼や殿の答えで前提が変わった判断を、将軍が取り下げ・問い直しできるように知らせる。
+# 2 つ目の引数の ID（いま答えたもの）は除く
+open_decisions_note() {
+  local dir="$1" except="${2:-}" files lines
+  command -v jq >/dev/null || return 0
+  files=("$dir/decisions"/*.json)
+  [[ -e "${files[0]}" ]] || return 0
+  lines="$(jq -rs --arg except "$except" '
+    map(select(.answer == null and .withdrawn_at == null and .id != $except)) | sort_by(.id)[]
+    | "- \(.id) \(if .kind == "request" then "依頼" else "判断" end): \(.question | split("\n")[0])"' "${files[@]}")"
+  [[ -n "$lines" ]] || return 0
+  printf '\n\n戦況ペインで殿の答えを待っているもの:\n%s\nこれで前提が変わったものは shogun-ask --withdraw <id> で取り下げ、要るなら問い直す' "$lines"
+}

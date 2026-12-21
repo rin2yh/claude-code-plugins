@@ -42,6 +42,7 @@ LOCK="$DIR/decisions/.$ID.lock"
 mkdir "$LOCK" 2>/dev/null || { echo "shogun-answer: '$ID' is being answered" >&2; exit 1; }
 trap 'rmdir "$LOCK"' EXIT
 jq -e '.answer == null' "$FILE" >/dev/null || { echo "shogun-answer: '$ID' is already answered" >&2; exit 1; }
+jq -e '.withdrawn_at == null' "$FILE" >/dev/null || { echo "shogun-answer: '$ID' was withdrawn by the shogun" >&2; exit 1; }
 if [[ -n "$PICK" ]]; then
   ANSWER="$(jq -r --argjson i "$PICK" '.options[$i - 1] // empty' "$FILE")"
   [[ -n "$ANSWER" ]] || { echo "shogun-answer: '$ID' has no option $PICK" >&2; exit 2; }
@@ -56,5 +57,5 @@ mv "$FILE.tmp" "$FILE"
 TO="$(jq -r '.from' "$FILE")"
 BODY="$(jq -r 'if .kind == "request"
   then "殿の返事（依頼 \(.id)）\n依頼: \(.question)\n返事: \(.answer)"
-  else "殿の判断（\(.id)）\n問い: \(.question)\n答え: \(.answer)" end' "$FILE")"
+  else "殿の判断（\(.id)）\n問い: \(.question)\n答え: \(.answer)" end' "$FILE")$(open_decisions_note "$DIR" "$ID")"
 SHOGUN_AGENT=tono SHOGUN_SESSION="$SESSION" SHOGUN_DIR="$DIR" "${BASH_SOURCE[0]%/*}/shogun-send" "$TO" "$BODY"

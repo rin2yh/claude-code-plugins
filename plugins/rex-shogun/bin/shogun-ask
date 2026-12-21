@@ -4,21 +4,48 @@ set -euo pipefail
 usage() {
   echo "usage: shogun-ask <question> <option> <option> [option...]   (2-9 options)" >&2
   echo "       shogun-ask --request <request>   (asks the lord to do something; answered 完了 / できない)" >&2
+  echo "       shogun-ask --withdraw <id> [reason]   (takes back an unanswered question whose premise has changed)" >&2
+}
+
+# 取り下げ。殿の新しい依頼や別の答えで前提が変わり、もう答えの要らない問いを戦況ペインから外す
+withdraw() {
+  local id="$1" reason="${2:-}" file
+  [[ "$id" =~ ^[0-9T-]+$ ]] || { usage; exit 2; }
+  file="$SHOGUN_DIR/decisions/$id.json"
+  [[ -f "$file" ]] || { echo "shogun-ask: no question '$id'" >&2; exit 1; }
+  # shogun-answer と同じロックで、答えと取り下げが行き違わないようにする
+  LOCK="$SHOGUN_DIR/decisions/.$id.lock"
+  mkdir "$LOCK" 2>/dev/null || { echo "shogun-ask: '$id' is being answered" >&2; exit 1; }
+  trap 'rmdir "$LOCK"' EXIT
+  jq -e '.answer == null' "$file" >/dev/null || { echo "shogun-ask: '$id' is already answered: $(jq -r .answer "$file")" >&2; exit 1; }
+  jq -e '.withdrawn_at == null' "$file" >/dev/null || { echo "shogun-ask: '$id' is already withdrawn" >&2; exit 1; }
+  jq --arg at "$(date '+%Y-%m-%dT%H:%M:%S%z')" --arg reason "$reason" \
+    '.withdrawn_at = $at | .withdrawn_reason = $reason' "$file" > "$file.tmp"
+  mv "$file.tmp" "$file"
+  echo "withdrawn: $id"
 }
 
 # 判断（選択肢から選ぶ）と依頼（殿にやってもらう）。依頼の選択肢は「完了」「できない」に決まっている
 KIND=decision
-if [[ "${1:-}" == --request ]]; then
+if [[ "${1:-}" == --withdraw ]]; then
+  [[ $# -ge 2 && $# -le 3 ]] || { usage; exit 2; }
+  KIND=withdraw
+elif [[ "${1:-}" == --request ]]; then
   KIND=request
   shift
   [[ $# -eq 1 && -n "$1" ]] || { usage; exit 2; }
   set -- "$1" 完了 できない
 fi
-[[ $# -ge 3 && $# -le 10 ]] || { usage; exit 2; }
+[[ "$KIND" == withdraw || ( $# -ge 3 && $# -le 10 ) ]] || { usage; exit 2; }
 : "${SHOGUN_AGENT:?shogun-ask: SHOGUN_AGENT is not set (run inside a shogun-deploy session)}"
 : "${SHOGUN_DIR:?shogun-ask: SHOGUN_DIR is not set}"
 [[ "$SHOGUN_AGENT" == shogun ]] || { echo "shogun-ask: only shogun may ask the lord" >&2; exit 2; }
 command -v jq >/dev/null || { echo "shogun-ask: jq not found" >&2; exit 1; }
+if [[ "$KIND" == withdraw ]]; then
+  shift
+  withdraw "$@"
+  exit 0
+fi
 
 QUESTION="$1"
 shift
