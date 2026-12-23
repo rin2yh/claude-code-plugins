@@ -47,7 +47,7 @@ PR本文には Dependabot が埋め込んだ Release notes / Changelog / Commits
 - Release notes 内の **breaking change / removed / 「block」「require」などの強い変更**。
 - 必要なら `WebFetch` で該当アクション/ライブラリの該当PR・CHANGELOGを直接読み、**ブロック条件やオプトアウト手段**まで確認する。
 
-### 3. 自リポジトリへの影響評価（最重要）
+### 3. 自リポジトリへの影響評価
 
 破壊的変更が「**このリポジトリの使い方に当たるか**」をコードで裏取りする。一般論で判断しない。
 
@@ -73,7 +73,6 @@ PR本文には Dependabot が埋め込んだ Release notes / Changelog / Commits
   - MCP: `mcp__github__update_pull_request_branch`。
   - gh: `gh pr update-branch <PR番号>`。
 - これで CI が再実行される。**新しい head SHA に対して** CI が green になるのを待つ（手順7）。
-- **他ブランチは使わない**。更新・修正は必ず Dependabot のブランチ上で行う。
 
 ### 6. 修正・コンフリクト解消が必要な場合
 
@@ -112,5 +111,5 @@ PR本文には Dependabot が埋め込んだ Release notes / Changelog / Commits
 ## 判断の原則
 
 - 「全く問題ないもの」だけ自動でマージする。少しでも影響が疑われるものは、コードで影響有無を確定させてから判断する。確定できない/影響ありなら、勝手にマージせず修正方針を提示する。
-- メジャーバージョンアップは既定で要精査。リリースノートの breaking change を必ず自リポジトリの利用箇所に突き合わせる。
+- メジャーバージョンアップは既定で要精査。
 - 日本語・適度な敬語で報告する（CLAUDE.md準拠）。コミットやPRには why を残す。
